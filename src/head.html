@@ -4,17 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>EBB: a rising-sea 4X</title>
+<meta name="description" content="A rising-sea 4X. The tide climbs every turn for 100 turns; be standing on high ground when it stops.">
+<meta name="theme-color" content="#0B1A26">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="EBB">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#07121A;--panel:#0E1D28;--panel2:#14283A;--line:#1E3342;--line2:#2B4558;--ink:#E8E4D6;--ink2:#F4EFDD;--mut:#9FB2BC;--brass:#E3B04B;--brassink:#1A1205;--tide:#4FB7D6;--danger:#F0614A;--dangerink:#FF8A76;--good:#5FD3A5;color-scheme:dark}
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+html,body{margin:0;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
 body{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
-button{font-family:inherit;cursor:pointer}
+button{font-family:inherit;cursor:pointer;touch-action:manipulation}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
 .serif{font-family:'Cormorant Garamond',Georgia,serif}
-#app{display:grid;height:100dvh;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr) 112px;grid-template-areas:"top top" "map side" "tide side"}
+#app{display:grid;position:relative;height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr) 112px;grid-template-areas:"top top" "map side" "tide side"}
 #top{grid-area:top;display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:8px 16px;background:#0B1A26;border-bottom:1px solid var(--line);min-height:56px}
 .brand{display:flex;align-items:center;gap:8px}
 .brand b{font-family:'Cormorant Garamond',Georgia,serif;font-size:28px;letter-spacing:.16em;color:var(--brass);line-height:1}
@@ -31,9 +40,13 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .btn.pri{background:var(--brass);border-color:var(--brass);color:var(--brassink)}
 .btn.dng{border-color:#7A3A32;color:var(--dangerink)}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
-#mapwrap{grid-area:map;position:relative;overflow:hidden;background:var(--bg);touch-action:manipulation}
-#map{display:block}
-#cap{position:absolute;left:12px;bottom:10px;background:rgba(14,29,40,.92);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--mut);pointer-events:none;max-width:calc(100% - 24px)}
+#mapwrap{grid-area:map;position:relative;overflow:hidden;background:var(--bg);touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#map{display:block;touch-action:none}
+#zoom{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:6px;z-index:4}
+#zoom button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line2);background:rgba(14,29,40,.92);color:var(--ink);font-size:20px;line-height:1;padding:0}
+#zoom button:hover{border-color:var(--brass)}
+#dock{display:none}
+#cap{position:absolute;left:12px;bottom:10px;background:rgba(14,29,40,.92);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--mut);pointer-events:none;max-width:calc(100% - 76px)}
 #toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--brass);border-radius:10px;padding:8px 14px;font-size:13px;font-weight:600;display:none;z-index:6;max-width:90%;text-align:center}
 #pop{position:absolute;width:330px;max-height:calc(100% - 16px);overflow:auto;background:var(--panel);border:1px solid var(--brass);border-radius:12px;padding:14px;display:none;z-index:5;box-shadow:0 12px 32px rgba(0,0,0,.55)}
 #pop h3{margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-size:28px;color:var(--ink2);line-height:1.1}
@@ -63,9 +76,9 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .dot{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#07121A;flex:none}
 #log{font-size:12px;line-height:1.45;color:var(--mut);display:flex;flex-direction:column;gap:3px}
 #log .good{color:var(--good)}#log .bad{color:var(--dangerink)}
-#endt{margin-top:auto;border:0;border-radius:10px;background:var(--brass);color:var(--brassink);padding:10px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:64px;justify-content:center}
-#endt b{font-family:'Cormorant Garamond',Georgia,serif;font-size:26px;letter-spacing:.03em;line-height:1}
-#endt span{font-size:12px;font-weight:500}
+#endt,#endm{margin-top:auto;border:0;border-radius:10px;background:var(--brass);color:var(--brassink);padding:10px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:64px;justify-content:center}
+#endt b,#endm b{font-family:'Cormorant Garamond',Georgia,serif;font-size:26px;letter-spacing:.03em;line-height:1}
+#endt span,#endm span{font-size:12px;font-weight:500}
 #modal{position:fixed;inset:0;background:rgba(3,8,12,.78);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
 #modal .box{background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:22px;max-width:920px;width:100%;max-height:92dvh;overflow:auto;position:relative}
 #modal h2{margin:0 0 4px;font-family:'Cormorant Garamond',Georgia,serif;font-size:40px;color:var(--ink2);line-height:1.05}
@@ -82,8 +95,20 @@ input[type=number],input[type=text]{background:var(--bg);border:1px solid var(--
 .dbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .dmsg{min-height:20px;font-size:13px;color:var(--brass);margin-top:10px}
 @media(max-width:860px){
-  #app{height:auto;min-height:100dvh;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 58vh 104px auto;grid-template-areas:"top" "map" "tide" "side"}
-  #side{border-left:0;border-top:1px solid var(--line)}
+  html,body{height:100%;overflow:hidden}
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) 64px;grid-template-areas:"top" "map" "dock"}
+  #top{flex-wrap:nowrap;overflow-x:auto;gap:14px;padding:6px 12px;min-height:50px;scrollbar-width:none}
+  #top::-webkit-scrollbar{display:none}
+  #top>*{flex:none}#top>.stat{min-width:0!important}
+  #top .brand b{font-size:22px}#top .sp,#top .chip,#top [data-act="help"]{display:none}
+  #dock{grid-area:dock;display:flex;gap:8px;padding:8px 12px;background:#0B1A26;border-top:1px solid var(--line)}
+  #dock .btn{min-width:54px;padding:6px 8px;font-size:12px}
+  #dock .btn.on{border-color:var(--brass);color:var(--brass)}
+  #endm{flex:1;margin:0;min-height:0;padding:4px 10px}#endm b{font-size:21px}#endm span{font-size:11px}
+  #side,#tide{position:absolute;left:0;right:0;bottom:64px;z-index:8;display:none;border:1px solid var(--line2);border-bottom:0;border-radius:12px 12px 0 0;box-shadow:0 -12px 32px rgba(0,0,0,.5)}
+  #side{max-height:72%}#tide{height:150px;padding-top:10px}
+  body.sheet-side #side,body.sheet-tide #tide{display:flex}
+  #side #endt{display:none}
   #pop{left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-height:70%;border-radius:12px 12px 0 0}
   .tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.dgrid{grid-template-columns:1fr}
 }
@@ -93,9 +118,10 @@ input[type=number],input[type=text]{background:var(--bg);border:1px solid var(--
 <body>
 <div id="app">
   <header id="top"></header>
-  <main id="mapwrap"><canvas id="map" aria-label="Game map"></canvas><div id="toast" role="status"></div><div id="cap"></div><div id="pop" role="dialog" aria-label="Tile details"></div></main>
+  <main id="mapwrap"><canvas id="map" aria-label="Game map"></canvas><div id="toast" role="status"></div><div id="cap"></div><div id="zoom"><button data-act="zoom" data-a="1" aria-label="Zoom in">+</button><button data-act="zoom" data-a="-1" aria-label="Zoom out">&minus;</button><button data-act="zoom" data-a="0" aria-label="Centre on selection">&#9678;</button></div><div id="pop" role="dialog" aria-label="Tile details"></div></main>
   <section id="tide"><div class="row"><b class="serif" style="font-size:18px">Tide chart</b><span class="sub" id="tidesub"></span></div><canvas id="tidec" aria-label="Tide chart"></canvas><div id="phases"><div>Dry age</div><div>First loss</div><div>Archipelago</div><div>Last peaks</div></div></section>
   <aside id="side"></aside>
+  <nav id="dock" aria-label="Game controls"></nav>
 </div>
 <div id="modal"></div>
 <script>

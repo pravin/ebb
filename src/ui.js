@@ -1,8 +1,10 @@
 /* ================= UI ================= */
 const $=id=>document.getElementById(id);
-const S={hex:-1,unit:-1,hover:-1,moves:[],targets:[],confirm:0,dmsg:'',pop:false};
-const V={s:20,ox:0,oy:0,w:0,h:0,dpr:1};
-const SQ=Math.sqrt(3);
+const S={hex:-1,unit:-1,hover:-1,moves:[],targets:[],confirm:0,dmsg:'',pop:false,sheet:''};
+// fit: scale that shows the whole map; z: zoom on top of it; cx,cy: map point (in hex radii) at the view centre; lift: px the map is raised above a bottom-sheet popup.
+const V={s:20,ox:0,oy:0,w:0,h:0,dpr:1,fit:20,z:1,cx:-1,cy:0,lift:0};
+const SQ=Math.sqrt(3),MW=SQ*(W+0.5),MH=1.5*(H-1)+2;
+const mobile=()=>window.matchMedia('(max-width:860px)').matches;
 const C={bg:'#07121A',t1:'#5E5C3C',t2:'#857B4C',t3:'#B39A5C',t4:'#E6D9AE',shallow:'#0F3345',deep:'#081822',fog:'#0B1620',brass:'#E3B04B',tide:'#4FB7D6',danger:'#F0614A'};
 const SAVE='ebb-save-v1';
 let hatchCv=null,toastT=0;
@@ -18,9 +20,28 @@ function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';cle
 function resize(){
   const wrap=$('mapwrap'),w=Math.max(200,wrap.clientWidth),h=Math.max(200,wrap.clientHeight),cv=$('map');
   V.dpr=window.devicePixelRatio||1;cv.width=Math.round(w*V.dpr);cv.height=Math.round(h*V.dpr);cv.style.width=w+'px';cv.style.height=h+'px';
-  const s=Math.min(w/(SQ*(W+0.5)),h/(1.5*(H-1)+2));V.s=s;V.w=w;V.h=h;
-  V.ox=(w-SQ*s*(W+0.5))/2+SQ*s/2;V.oy=(h-(1.5*(H-1)+2)*s)/2+s;
+  V.w=w;V.h=h;V.fit=Math.min(w/MW,h/MH);
+  if(V.cx<0){V.z=defZoom();V.cx=MW/2;V.cy=MH/2;}
+  layout();
   if(G){draw();drawTide();placePopup();}
+}
+// Hexes on a phone would be ~11 px across at fit; open zoomed so they are a comfortable tap target.
+const zMax=()=>Math.max(1,52/V.fit);
+const defZoom=()=>V.fit<20?Math.min(zMax(),24/V.fit):1;
+function layout(){
+  V.z=clamp(V.z,1,zMax());const s=V.s=V.fit*V.z,hx=V.w/(2*s),hy=V.h/(2*s);
+  V.cx=MW<=2*hx?MW/2:clamp(V.cx,hx,MW-hx);
+  V.cy=MH<=2*hy?MH/2:clamp(V.cy,hy,MH-hy);
+  V.ox=V.w/2-V.cx*s+SQ*s/2;V.oy=V.h/2-V.cy*s+s-V.lift;
+}
+const hexW=i=>{const q=i%W,r=(i/W)|0;return{x:SQ*(q+0.5*(r&1))+SQ/2,y:1.5*r+1};};
+// Zoom to z keeping map point (wx,wy) under screen point (px,py).
+function zoomAt(z,wx,wy,px,py){V.z=clamp(z,1,zMax());const s=V.fit*V.z;V.cx=wx-(px-V.w/2)/s;V.cy=wy-(py+V.lift-V.h/2)/s;layout();}
+const toW=(px,py)=>({x:(px-V.w/2)/V.s+V.cx,y:(py+V.lift-V.h/2)/V.s+V.cy});
+function focusHex(i,force){
+  if(i<0)return;const c=ctr(i),m=V.s*1.5;
+  if(!force&&c.x>m&&c.x<V.w-m&&c.y>m&&c.y<V.h-m)return;
+  const p=hexW(i);V.cx=p.x;V.cy=p.y;layout();
 }
 function ctr(i){const q=i%W,r=(i/W)|0;return{x:V.ox+SQ*V.s*(q+0.5*(r&1)),y:V.oy+1.5*V.s*r};}
 function hexAt(px,py){
@@ -139,8 +160,11 @@ function renderSide(){
   h+='<div><h4>Events</h4><div id="log">'+G.log.slice(-7).reverse().map(l=>'<div class="'+l.c+'"><span style="opacity:.6">T'+l.t+'</span> '+l.m+'</div>').join('')+'</div></div>';
   const rise=G.SEA[Math.min(TURNS,G.turn+1)]-G.SEA[G.turn];
   const soon=G.cities.filter(c=>c.owner===0&&floodTurn(effElev(c))-G.turn<=2).length;
-  h+='<button id="endt" data-act="end"><b>'+(G.turn>=TURNS?'Finish the game':'End turn '+G.turn)+'</b><span>Tide +'+f1(rise)+' m'+(idle?' · '+idle+' idle':'')+(soon?' · '+soon+' flooding':'')+'</span></button>';
+  const endL='<b>'+(G.turn>=TURNS?'Finish the game':'End turn '+G.turn)+'</b><span>Tide +'+f1(rise)+' m'+(idle?' · '+idle+' idle':'')+(soon?' · '+soon+' flooding':'')+'</span>';
+  h+='<button id="endt" data-act="end">'+endL+'</button>';
   $('side').innerHTML=h;
+  const sb=(k,l)=>'<button class="btn'+(S.sheet===k?' on':'')+'" data-act="sheet" data-a="'+k+'" aria-expanded="'+(S.sheet===k)+'">'+l+'</button>';
+  $('dock').innerHTML=sb('side','Empire'+(idle||!cur?' <span class="warn">•</span>':''))+sb('tide','Tide')+'<button class="btn" data-act="help" aria-label="How to play">?</button><button id="endm" data-act="end">'+endL+'</button>';
 }
 function caption(){
   if(!G)return;const i=S.hover>=0?S.hover:S.hex;const el=$('cap');if(i<0){el.style.display='none';return;}
@@ -162,7 +186,7 @@ const eta=(c,cost,prog)=>Math.max(1,Math.ceil(Math.max(0,cost-prog)/Math.max(0.1
 function foundWhy(u){if(u.k==='R'&&u.pop<2)return 'Refugees need 2 or more people to found a city.';if(isWater(u.i))return 'This hex is under water.';if(G.cities.some(c=>dist(c.i,u.i)<3))return 'Too close to another city. Cities need 3 or more hexes between them.';return '';}
 function met(p){const me=G.players[0];return citiesOf(p).some(c=>me.explored[c.i])||G.units.some(x=>x.o===p.id&&me.vis[x.i]);}
 function renderPopup(){
-  const el=$('pop');if(!G||S.hex<0||!S.pop){el.style.display='none';return;}
+  const el=$('pop');if(!G||S.hex<0||!S.pop){el.style.display='none';setLift(0);return;}
   const i=S.hex,me=G.players[0];let h='<button class="x" data-act="close" aria-label="Close">×</button>';
   if(!me.explored[i]){h+='<h3>Unsurveyed</h3><p>Move a scout or any unit near here to reveal its elevation.</p>';el.innerHTML=h;el.style.display='block';placePopup();return;}
   const city=G.cityAt[i]>=0?cityById(G.cityAt[i]):null;
@@ -201,9 +225,11 @@ function renderPopup(){
   }
   el.innerHTML=h;el.style.display='block';placePopup();
 }
+function setLift(l){l=Math.max(0,Math.round(l));if(l===V.lift)return;V.lift=l;layout();draw();}
 function placePopup(){
   const el=$('pop');if(!G||S.hex<0||el.style.display==='none')return;
-  if(window.matchMedia('(max-width:860px)').matches){return;}
+  if(mobile()){const y=ctr(S.hex).y+V.lift,free=V.h-el.offsetHeight;setLift(y<=free-V.s*1.2?0:y-Math.max(V.s*1.2,free/2));return;}
+  setLift(0);
   const c=ctr(S.hex),pw=el.offsetWidth||330,ph=el.offsetHeight||300;
   let left=c.x+V.s*1.1;if(left+pw+8>V.w)left=c.x-V.s*1.1-pw;left=clamp(left,8,Math.max(8,V.w-pw-8));
   el.style.left=left+'px';el.style.top=clamp(c.y-ph/2,8,Math.max(8,V.h-ph-8))+'px';
@@ -222,7 +248,9 @@ function after(){
   save();renderAll();if(G.over)showOver();
 }
 function onTile(i,long){
-  if(i<0||!G||G.over)return;
+  if(!G||G.over)return;
+  if(i<0){if(S.sheet){S.sheet='';renderAll();}return;}
+  S.sheet='';
   const u=S.unit>=0?unitById(S.unit):null;
   if(!long&&u&&u.o===0){
     if(S.moves.includes(i)){moveUnit(u,i);after();return;}
@@ -246,7 +274,9 @@ function act(a,x,y){
     case 'join':{const u=unitById(+x);if(u&&joinCity(u)){clearSel();after();}break;}
     case 'fort':{const u=unitById(+x);if(u){u.mp=0;u.fort=1;clearSel();after();}break;}
     case 'disband':{const u=unitById(+x);if(u){G.units=G.units.filter(z=>z!==u);clearSel();after();}break;}
-    case 'selcity':{const c=cityById(+x);if(c){S.hex=c.i;S.confirm=0;S.pop=true;clearSel();renderAll();}break;}
+    case 'selcity':{const c=cityById(+x);if(c){S.hex=c.i;S.confirm=0;S.pop=true;S.sheet='';clearSel();focusHex(c.i);renderAll();}break;}
+    case 'sheet':S.sheet=S.sheet===x?'':x;if(S.sheet)S.pop=false;renderAll();break;
+    case 'zoom':{if(!G)break;if(+x){const s=V.w/2,t=V.h/2,p=toW(s,t);zoomAt(V.z*(+x>0?1.4:1/1.4),p.x,p.y,s,t);}else focusHex(S.hex>=0?S.hex:home(),true);draw();placePopup();break;}
     case 'tech':showTech();break;
     case 'pick':{const t=TECH[x];if(t&&techAvail(me,t)){me.cur=t.id;if(me.rp>=t.cost){me.rp-=t.cost;me.techs.push(t.id);calcFx(me);me.cur=null;glog('Researched '+t.n+'. '+t.d+'.','good');}hideModal();save();renderAll();}break;}
     case 'diplo':S.dmsg='';showDiplo();break;
@@ -255,7 +285,7 @@ function act(a,x,y){
     case 'end':endTurn();break;
     case 'new':startNew(+($('seedin')?$('seedin').value:0)||Math.floor(Math.random()*9000+1000));break;
     case 'same':startNew(G.seed);break;
-    case 'cont':{const g=loadSave();if(g){G=g;hideModal();S.hex=-1;clearSel();resize();renderAll();}break;}
+    case 'cont':{const g=loadSave();if(g){G=g;hideModal();S.hex=-1;clearSel();V.cx=-1;resize();focusHex(home(),true);renderAll();}break;}
     case 'hide':hideModal();break;
   }
 }
@@ -270,11 +300,12 @@ function endTurn(){
   if(bad)toast(bad.m);else if(idle)toast(idle+' city idle. Pick production.');
   if(G.over)showOver();
 }
+function home(){const c=G.cities.find(x=>x.owner===0);if(c)return c.i;const u=G.units.find(x=>x.o===0);return u?u.i:-1;}
 function startNew(seed){
   newGame(seed);S.hex=-1;clearSel();hideModal();
   const c=G.cities.find(x=>x.owner===0);S.hex=c.i;S.pop=true;
   try{history.replaceState(null,'','#seed='+seed);}catch(e){}
-  save();resize();renderAll();toast('Your goal: be on high ground when the sea stops.');
+  save();V.cx=-1;resize();focusHex(c.i,true);renderAll();toast('Your goal: be on high ground when the sea stops.');
 }
 
 /* ---------- modals ---------- */
@@ -321,20 +352,47 @@ function showOver(){
   const sh=o.share;const rows=G.players.map(p=>'<div class="lrow"><span class="dot" style="background:'+p.col+'">'+(p.human?'Y':p.name[0])+'</span><b style="flex:1">'+p.name+'</b><span class="sub">'+(p.alive?'':'gone · ')+'land '+sh.tot[p.id]+' of '+sh.land+' · Ark '+p.arkStage+'/5</span></div>').join('');
   showModal('<h2>'+T+'</h2><p>'+o.msg+' Turn '+o.turn+' of '+TURNS+'.</p>'+rows+'<div class="row" style="justify-content:flex-start;gap:10px;margin-top:14px"><button class="btn pri" data-act="new">New game</button><button class="btn" data-act="same">Replay seed '+G.seed+'</button><button class="btn" data-act="hide">View map</button></div><input id="seedin" type="hidden" value="">');
 }
-function renderAll(){if(!G)return;renderTop();renderSide();draw();drawTide();renderPopup();caption();}
+function renderAll(){if(!G)return;const b=document.body.classList;b.toggle('sheet-side',S.sheet==='side');b.toggle('sheet-tide',S.sheet==='tide');renderTop();renderSide();draw();drawTide();renderPopup();caption();}
 
 /* ---------- boot ---------- */
 (function boot(){
   const mw=$('mapwrap'),cv=$('map');
-  let press=null;
-  const cancel=()=>{if(press){clearTimeout(press.t);press=null;}};
-  cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;cancel();press={i:hexAt(x,y),x,y,long:false};press.t=setTimeout(()=>{if(press){press.long=true;onTile(press.i,true);}},500);});
-  cv.addEventListener('pointerup',()=>{if(!press)return;clearTimeout(press.t);const p=press;press=null;if(!p.long)onTile(p.i);});
-  cv.addEventListener('pointercancel',cancel);
-  cv.addEventListener('pointermove',e=>{if(press){const r=cv.getBoundingClientRect();if(Math.abs(e.clientX-r.left-press.x)+Math.abs(e.clientY-r.top-press.y)>12)cancel();}if(e.pointerType&&e.pointerType!=='mouse')return;const r=cv.getBoundingClientRect();const i=hexAt(e.clientX-r.left,e.clientY-r.top);if(i!==S.hover){S.hover=i;if(G){draw();caption();}}});
-  cv.addEventListener('pointerleave',()=>{cancel();S.hover=-1;if(G){draw();caption();}});
+  // One finger: tap, 500 ms long-press, or drag to pan. Two fingers: pinch to zoom. Wheel/trackpad zooms at the cursor.
+  const P=new Map();let g=null;
+  const loc=e=>{const r=cv.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
+  const stop=()=>{if(g)clearTimeout(g.t);};
+  const panFrom=pt=>({mode:'pan',x:pt.x,y:pt.y,cx:V.cx,cy:V.cy});
+  const pinchFrom=()=>{const[a,b]=[...P.values()],m={x:(a.x+b.x)/2,y:(a.y+b.y)/2};return{mode:'pinch',d:Math.hypot(a.x-b.x,a.y-b.y)||1,z:V.z,w:toW(m.x,m.y)};};
+  const redraw=()=>{if(G){draw();placePopup();}};
+  cv.addEventListener('pointerdown',e=>{
+    try{cv.setPointerCapture(e.pointerId);}catch(_){}
+    const pt=loc(e);P.set(e.pointerId,pt);stop();
+    if(P.size===1){g={mode:'tap',x:pt.x,y:pt.y,i:hexAt(pt.x,pt.y),cx:V.cx,cy:V.cy,long:false};g.t=setTimeout(()=>{if(g&&g.mode==='tap'){g.long=true;onTile(g.i,true);}},500);}
+    else if(P.size===2)g=pinchFrom();
+  });
+  cv.addEventListener('pointermove',e=>{
+    if(P.has(e.pointerId)&&g){
+      const pt=loc(e);P.set(e.pointerId,pt);
+      if(g.mode==='tap'&&Math.abs(pt.x-g.x)+Math.abs(pt.y-g.y)>10){stop();g.mode='pan';}
+      if(g.mode==='pan'){V.cx=g.cx-(pt.x-g.x)/V.s;V.cy=g.cy-(pt.y-g.y)/V.s;layout();redraw();}
+      else if(g.mode==='pinch'&&P.size>=2){const[a,b]=[...P.values()];zoomAt(g.z*Math.hypot(a.x-b.x,a.y-b.y)/g.d,g.w.x,g.w.y,(a.x+b.x)/2,(a.y+b.y)/2);redraw();}
+      return;
+    }
+    if(e.pointerType&&e.pointerType!=='mouse')return;const pt=loc(e);const i=hexAt(pt.x,pt.y);if(i!==S.hover){S.hover=i;if(G){draw();caption();}}
+  });
+  const up=(e,cancel)=>{
+    if(!P.has(e.pointerId))return;P.delete(e.pointerId);
+    if(g&&g.mode==='tap'){stop();if(!g.long&&!cancel)onTile(g.i);g=null;}
+    else if(P.size===1)g=panFrom([...P.values()][0]);
+    else if(!P.size)g=null;
+  };
+  cv.addEventListener('pointerup',e=>up(e,false));
+  cv.addEventListener('pointercancel',e=>up(e,true));
+  cv.addEventListener('contextmenu',e=>e.preventDefault());
+  cv.addEventListener('wheel',e=>{if(!G)return;e.preventDefault();const pt=loc(e),w=toW(pt.x,pt.y);zoomAt(V.z*Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0015)),w.x,w.y,pt.x,pt.y);redraw();},{passive:false});
+  cv.addEventListener('pointerleave',()=>{S.hover=-1;if(G){draw();caption();}});
   document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]');if(!b||b.disabled)return;act(b.dataset.act,b.dataset.a,b.dataset.b);});
-  document.addEventListener('keydown',e=>{if(!G||G.over||$('modal').style.display==='flex')return;if(e.key==='Escape'){if(S.pop)S.pop=false;else{S.hex=-1;clearSel();}renderAll();}else if(e.key==='Enter'&&!(e.target&&/input|button/i.test(e.target.tagName))){endTurn();}});
+  document.addEventListener('keydown',e=>{if(!G||G.over||$('modal').style.display==='flex')return;if(e.key==='+'||e.key==='=')act('zoom','1');else if(e.key==='-')act('zoom','-1');else if(e.key==='Escape'){if(S.sheet)S.sheet='';else if(S.pop)S.pop=false;else{S.hex=-1;clearSel();}renderAll();}else if(e.key==='Enter'&&!(e.target&&/input|button/i.test(e.target.tagName))){endTurn();}});
   if(typeof ResizeObserver!=='undefined'){new ResizeObserver(()=>resize()).observe(mw);}else window.addEventListener('resize',resize);
   window.addEventListener('resize',resize);
   let seed=0;try{const m=/seed=(\d+)/.exec(location.hash);if(m)seed=+m[1];}catch(e){}
@@ -342,6 +400,8 @@ function renderAll(){if(!G)return;renderTop();renderSide();draw();drawTide();ren
   showHelp(true);
   if(seed&&$('seedin'))$('seedin').value=seed;
   const t=$('top');t.innerHTML='<div class="brand"><b>EBB</b></div>';
+  if('serviceWorker' in navigator&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname)))navigator.serviceWorker.register('sw.js').catch(()=>{});
+  try{navigator.storage.persist().catch(()=>{});}catch(e){}
   window.__ebb={get G(){return G},newGame:startNew,act,endTurn,onTile,S,hexAt,ctr,V};
 })();
 
