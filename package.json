@@ -1,0 +1,13 @@
+{
+  "name": "ebb",
+  "private": true,
+  "description": "A rising-sea 4X for the browser",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "sim": "node scripts/sim.js",
+    "smoke": "node scripts/build.js && node scripts/smoke.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.0"
+  }
+}
