@@ -1,0 +1,1006 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>EBB: a rising-sea 4X</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07121A;--panel:#0E1D28;--panel2:#14283A;--line:#1E3342;--line2:#2B4558;--ink:#E8E4D6;--ink2:#F4EFDD;--mut:#9FB2BC;--brass:#E3B04B;--brassink:#1A1205;--tide:#4FB7D6;--danger:#F0614A;--dangerink:#FF8A76;--good:#5FD3A5;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:'IBM Plex Sans',system-ui,sans-serif;font-variant-numeric:tabular-nums}
+body{padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.serif{font-family:'Cormorant Garamond',Georgia,serif}
+#app{display:grid;height:100dvh;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr) 112px;grid-template-areas:"top top" "map side" "tide side"}
+#top{grid-area:top;display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:8px 16px;background:#0B1A26;border-bottom:1px solid var(--line);min-height:56px}
+.brand{display:flex;align-items:center;gap:8px}
+.brand b{font-family:'Cormorant Garamond',Georgia,serif;font-size:28px;letter-spacing:.16em;color:var(--brass);line-height:1}
+.stat{display:flex;flex-direction:column;gap:1px;min-width:64px}
+.stat small{font-size:11px;color:var(--mut)}
+.stat span{font-size:15px;font-weight:600}
+.stat em{font-style:normal;font-size:12px;font-weight:500}
+.pos{color:var(--good)}.neg{color:var(--dangerink)}.tideC{color:var(--tide)}
+.chip{display:inline-block;border:1px solid var(--brass);color:var(--brass);border-radius:999px;padding:4px 12px;font-size:12px;font-weight:600}
+.bar{height:4px;border-radius:2px;background:var(--line)}.bar i{display:block;height:100%;border-radius:2px;background:var(--brass)}
+.sp{flex:1}
+.btn{border:1px solid var(--line2);background:transparent;color:var(--ink);border-radius:8px;padding:8px 12px;font-size:13px;font-weight:600}
+.btn:hover{border-color:var(--brass)}
+.btn.pri{background:var(--brass);border-color:var(--brass);color:var(--brassink)}
+.btn.dng{border-color:#7A3A32;color:var(--dangerink)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+#mapwrap{grid-area:map;position:relative;overflow:hidden;background:var(--bg);touch-action:manipulation}
+#map{display:block}
+#cap{position:absolute;left:12px;bottom:10px;background:rgba(14,29,40,.92);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;color:var(--mut);pointer-events:none;max-width:calc(100% - 24px)}
+#toast{position:absolute;left:50%;top:12px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--brass);border-radius:10px;padding:8px 14px;font-size:13px;font-weight:600;display:none;z-index:6;max-width:90%;text-align:center}
+#pop{position:absolute;width:330px;max-height:calc(100% - 16px);overflow:auto;background:var(--panel);border:1px solid var(--brass);border-radius:12px;padding:14px;display:none;z-index:5;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+#pop h3{margin:0;font-family:'Cormorant Garamond',Georgia,serif;font-size:28px;color:var(--ink2);line-height:1.1}
+#pop p{margin:6px 0;font-size:13px;line-height:1.45;color:var(--mut)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sub{font-size:12px;color:var(--mut)}
+.warn{color:var(--dangerink);font-weight:600}
+.sec{margin-top:12px;padding-top:10px;border-top:1px solid var(--line)}
+.sec h4{margin:0 0 6px;font-size:13px;color:var(--ink2)}
+.build{width:100%;text-align:left;background:transparent;border:1px solid var(--line2);color:var(--ink);border-radius:8px;padding:7px 10px;margin-top:5px;display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.build.on{border-color:var(--brass);background:#1B2A33}
+.build[disabled]{opacity:.5;cursor:not-allowed}
+.build small{color:var(--mut);font-size:11px}
+.x{position:absolute;right:8px;top:8px;border:0;background:transparent;color:var(--mut);font-size:20px;line-height:1;padding:4px 8px}
+#tide{grid-area:tide;background:#0B1A26;border-top:1px solid var(--line);padding:8px 16px 6px;display:flex;flex-direction:column;gap:4px;min-height:0}
+#tidec{flex:1;min-height:0;width:100%;display:block}
+#phases{display:flex;font-size:11px;color:var(--mut)}
+#phases div{flex:1;border-top:1px solid var(--line);padding-top:3px}
+#phases div.on{border-top:2px solid var(--brass);color:var(--brass);font-weight:600;padding-top:2px}
+#side{grid-area:side;background:var(--panel);border-left:1px solid var(--line);padding:16px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+#side h4{margin:0 0 6px;font-size:13px;color:var(--ink2)}
+.card{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.lrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;width:100%;background:transparent;border-left:0;border-right:0;border-top:0;color:var(--ink);text-align:left}
+.lrow:hover{background:#12263A}
+.tag{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.tag.bad{background:#45201B;color:var(--dangerink)}.tag.ok{background:#123B30;color:var(--good)}.tag.mid{background:#3A2F12;color:var(--brass)}.tag.mut{background:var(--line);color:var(--mut)}
+.dot{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#07121A;flex:none}
+#log{font-size:12px;line-height:1.45;color:var(--mut);display:flex;flex-direction:column;gap:3px}
+#log .good{color:var(--good)}#log .bad{color:var(--dangerink)}
+#endt{margin-top:auto;border:0;border-radius:10px;background:var(--brass);color:var(--brassink);padding:10px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:64px;justify-content:center}
+#endt b{font-family:'Cormorant Garamond',Georgia,serif;font-size:26px;letter-spacing:.03em;line-height:1}
+#endt span{font-size:12px;font-weight:500}
+#modal{position:fixed;inset:0;background:rgba(3,8,12,.78);display:none;align-items:center;justify-content:center;z-index:20;padding:16px}
+#modal .box{background:var(--panel);border:1px solid var(--line2);border-radius:14px;padding:22px;max-width:920px;width:100%;max-height:92dvh;overflow:auto;position:relative}
+#modal h2{margin:0 0 4px;font-family:'Cormorant Garamond',Georgia,serif;font-size:40px;color:var(--ink2);line-height:1.05}
+#modal p{font-size:14px;line-height:1.55;color:var(--ink);margin:8px 0;max-width:62ch}
+#modal ul{margin:8px 0 12px;padding-left:18px;font-size:14px;line-height:1.55;max-width:70ch}
+#modal li{margin:4px 0}
+.tgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:12px}
+.tcol h4{margin:0 0 6px;font-size:14px;color:var(--brass)}
+.tech{width:100%;text-align:left;border:1px solid var(--line2);background:transparent;color:var(--ink);border-radius:8px;padding:7px 9px;margin-bottom:6px;font-size:12px}
+.tech b{display:block;font-size:13px}.tech small{color:var(--mut)}
+.tech.done{background:#123B30;border-color:#1E6B53}.tech.cur{border-color:var(--brass);background:#1B2A33}.tech.lock{opacity:.45;cursor:not-allowed}
+input[type=number],input[type=text]{background:var(--bg);border:1px solid var(--line2);color:var(--ink);border-radius:8px;padding:9px 10px;font-size:14px;width:120px}
+.dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:12px}
+.dbtns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.dmsg{min-height:20px;font-size:13px;color:var(--brass);margin-top:10px}
+@media(max-width:860px){
+  #app{height:auto;min-height:100dvh;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 58vh 104px auto;grid-template-areas:"top" "map" "tide" "side"}
+  #side{border-left:0;border-top:1px solid var(--line)}
+  #pop{left:0!important;right:0;top:auto!important;bottom:0;width:auto;max-height:70%;border-radius:12px 12px 0 0}
+  .tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.dgrid{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:no-preference){#toast{animation:pop .18s ease-out}@keyframes pop{from{opacity:0;transform:translate(-50%,-6px)}}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top"></header>
+  <main id="mapwrap"><canvas id="map" aria-label="Game map"></canvas><div id="toast" role="status"></div><div id="cap"></div><div id="pop" role="dialog" aria-label="Tile details"></div></main>
+  <section id="tide"><div class="row"><b class="serif" style="font-size:18px">Tide chart</b><span class="sub" id="tidesub"></span></div><canvas id="tidec" aria-label="Tide chart"></canvas><div id="phases"><div>Dry age</div><div>First loss</div><div>Archipelago</div><div>Last peaks</div></div></section>
+  <aside id="side"></aside>
+</div>
+<div id="modal"></div>
+<script>
+'use strict';
+const W=20,H=14,N=W*H,TURNS=100,PN=4;
+const DIRS=[[[1,0],[0,-1],[-1,-1],[-1,0],[-1,1],[0,1]],[[1,0],[1,-1],[0,-1],[-1,0],[0,1],[1,1]]];
+const NB=[],DIST=new Uint8Array(N*N);
+(function(){
+  for(let i=0;i<N;i++){const q=i%W,r=(i/W)|0,a=[];for(const[dq,dr]of DIRS[r&1]){const nq=q+dq,nr=r+dr;if(nq>=0&&nq<W&&nr>=0&&nr<H)a.push(nr*W+nq);}NB.push(a);}
+  const cube=i=>{const q=i%W,r=(i/W)|0,x=q-((r-(r&1))>>1);return[x,r,-x-r];};
+  for(let a=0;a<N;a++){const A=cube(a);for(let b=0;b<N;b++){const B=cube(b);DIST[a*N+b]=Math.max(Math.abs(A[0]-B[0]),Math.abs(A[1]-B[1]),Math.abs(A[2]-B[2]));}}
+})();
+const dist=(a,b)=>DIST[a*N+b];
+let G=null;
+
+const UT={
+  W:{n:'Warrior',str:4,mp:2,cost:24,land:1},
+  C:{n:'Scout',str:1,mp:3,cost:16,land:1},
+  T:{n:'Settler',str:1,mp:2,cost:45,land:1},
+  R:{n:'Refugees',str:1,mp:2,land:1},
+  K:{n:'Skiff',str:3,mp:3,cost:40,t:4,land:0},
+  S:{n:'Warship',str:6,mp:3,cost:70,t:6,l:3,land:0}
+};
+const TECHS=[];
+(function(){
+  const add=(b,pre,list)=>list.forEach((x,k)=>TECHS.push({id:pre+(k+1),b,tier:k+1,n:x[0],d:x[1],fx:x[2],cost:[30,42,54,66,78,90][k]}));
+  add('Walls','w',[['Embankments','Sea walls up to level 2',f=>f.wallCap=2],['Cofferdams','+0.2 m per wall level',f=>f.wallPer+=0.2],['Pumps','Wall upkeep -40%',f=>f.upk=0.6],['Tidal gates','Sea walls up to level 3',f=>f.wallCap=3],['Storm barriers','+0.3 m per wall level',f=>f.wallPer+=0.3],['Terracing','City centres +1 m',f=>f.terr=1]]);
+  add('Ships','s',[['Reed skiffs','Build skiffs',f=>f.skiff=1],['Barges','Land units cross water, 2 moves a hex',f=>f.barge=1],['Navigation','Ships +1 move',f=>f.shipMove+=1],['Ironclads','Build warships',f=>f.warship=1],['Fisheries','Drowned hexes give 1 food',f=>f.fish=1],['Armada','Ships +2 strength',f=>f.shipStr+=2]]);
+  add('Salvage','l',[['Diving bells','Drowned land gives salvage',f=>f.dive=1],['Cranes','+10% production',f=>f.crane=1],['Scrap alloys','Land units +2 strength',f=>f.str+=2],['Reclamation','Drowned hexes give stone',f=>f.reclaim=1],['Deep dredging','+1 salvage per drowned hex',f=>f.dredge=1],['Salvage works','+2 research per city',f=>f.rpc=2]]);
+  add('Ark','a',[['Keel','Ark stage 1',f=>f.ark=1],['Ribs','Ark stage 2',f=>f.ark=2],['Hull','Ark stage 3',f=>f.ark=3],['Provisions','Ark stage 4',f=>f.ark=4],['Star charts','Ark stage 5',f=>f.ark=5],['Logistics','Ark costs -20%',f=>f.arkDisc=0.8]]);
+})();
+const TECH={};TECHS.forEach(t=>TECH[t.id]=t);
+const PERS={
+  Human:{col:'#E3B04B',walls:1,ark:1,war:.5,expand:1,tw:{Walls:2,Ships:1.5,Salvage:2,Ark:2}},
+  Hoarder:{col:'#5FD3A5',walls:1.5,ark:.9,war:.2,expand:.8,tw:{Walls:3,Salvage:2,Ark:1.5,Ships:.5}},
+  Zealot:{col:'#B48CFF',walls:1,ark:1.6,war:.6,expand:.9,tw:{Ark:3,Walls:2,Salvage:1,Ships:1}},
+  Merchant:{col:'#F08A3C',walls:1.1,ark:.8,war:.15,expand:1.2,tw:{Ships:3,Salvage:2,Walls:1.5,Ark:1}},
+  Raider:{col:'#E86FA8',walls:.8,ark:.7,war:1.4,expand:1,tw:{Ships:2.5,Salvage:2.5,Walls:1,Ark:.8}}
+};
+const POOL={Human:['Saltmere','Highwater','Marrow Quay','Cairnhold','Tidewatch','Greyfold','Ashmouth','Kelp End','Brineton','Stormrest','Dunlin','Harrow Ness'],
+ Hoarder:['Vaultmoor','Hoardhill','Cask','Granary Cross','Ironstow','Deepstore','Lockhaven','Stoneholt'],
+ Zealot:['Sanctum','Pilgrim Rest','Covenant','Ashgate','Vesper','Litany','Halo Point','Verity'],
+ Merchant:['Marketside','Tollgate','Quayhaven','Silverdock','Barter','Counting House','Spice End','Ledgerwick'],
+ Raider:['Gallow Bay','Redtide','Wreckhold','Drakemouth','Scourhaven','Reaver Rock','Blackwake','Cutwater']};
+const ARKCOST=[80,110,140,170,200];
+
+function rnd(){G.rs=(G.rs+0x6D2B79F5)|0;let t=Math.imul(G.rs^(G.rs>>>15),1|G.rs);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;}
+const ri=(a,b)=>a+Math.floor(rnd()*(b-a+1));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function glog(m,c){G.log.push({t:G.turn,m,c:c||''});if(G.log.length>80)G.log.shift();}
+
+const cityById=id=>G.cities.find(c=>c.id===id);
+const unitById=id=>G.units.find(u=>u.id===id);
+const citiesOf=p=>G.cities.filter(c=>c.owner===p.id);
+const unitsOf=p=>G.units.filter(u=>u.o===p.id);
+const atWar=(a,b)=>a!==b&&G.war[a*PN+b]===1;
+const isWater=i=>G.elev[i]<G.SEA[G.turn];
+const effElev=c=>{const p=G.players[c.owner];return G.elev[c.i]+c.wall*p.fx.wallPer+p.fx.terr;};
+function floodTurn(e,from){for(let t=from||G.turn;t<=TURNS;t++)if(G.SEA[t]>e)return t;return TURNS+1;}
+const totalPop=p=>citiesOf(p).reduce((a,c)=>a+c.pop,0)+unitsOf(p).reduce((a,u)=>a+(u.k==='R'?u.pop:0),0);
+const hpMax=u=>(u.k==='R'||u.k==='T')?5:10;
+const maxMp=u=>UT[u.k].mp+(UT[u.k].land?0:G.players[u.o].fx.shipMove);
+const has=(p,id)=>p.techs.indexOf(id)>=0;
+const techAvail=(p,t)=>!has(p,t.id)&&(t.tier===1||has(p,t.id[0]+(t.tier-1)));
+function calcFx(p){const f={wallCap:1,wallPer:0.5,upk:1,terr:0,fish:0,dive:0,reclaim:0,dredge:0,barge:0,shipMove:0,shipStr:0,str:0,crane:0,rpc:0,ark:0,arkDisc:1,skiff:0,warship:0};for(const id of p.techs)TECH[id].fx(f);p.fx=f;}
+
+/* ---------- setup ---------- */
+function newGame(seed){
+  seed=(seed|0)||1;
+  G={seed,rs:(Math.imul(seed,2654435761)>>>0)|0,turn:1,over:null,cities:[],units:[],log:[],nid:1,pact:-1,war:new Uint8Array(PN*PN),trade:new Uint8Array(PN*PN),treaty:new Uint8Array(PN*PN),warStart:new Int16Array(PN*PN),peaceOffer:[0,0,0,0]};
+  G.expo=1.3+rnd()*0.6;
+  G.SEA=[0];for(let t=1;t<=TURNS+1;t++)G.SEA[t]=0.4+5.6*Math.pow(Math.min(t,TURNS)/TURNS,G.expo);
+  genMap();makePlayers();
+  computeOwner();for(const p of G.players)calcFx(p);
+  for(const c of G.cities)calcCity(c);
+  startTurn();updateFog();refreshFt();
+  glog('The tide is turning. Find high ground.','');
+  return G;
+}
+function genMap(){
+  const pk=[];
+  const place=(n,minD,hr,sr)=>{let tries=0,out=[];while(out.length<n&&tries<800){tries++;const q=ri(2,W-3),r=ri(2,H-3),i=r*W+q;if(pk.every(p=>dist(p.i,i)>=minD)){const pp={i,h:hr[0]+rnd()*(hr[1]-hr[0]),s:sr[0]+rnd()*(sr[1]-sr[0])};pk.push(pp);out.push(pp);}}return out;};
+  let mains=[];for(let md=7;mains.length<4&&md>=3;md--)mains=mains.concat(place(4-mains.length,md,[6.2,7.8],[1.5,1.9]));
+  place(4,4,[3.2,5.2],[1.2,1.5]);
+  G.elev=new Float32Array(N);
+  for(let i=0;i<N;i++){let e=0.55+(rnd()-0.5)*0.8;for(const p of pk){const d=dist(p.i,i);e+=p.h*Math.exp(-d*d/(2*p.s*p.s));}G.elev[i]=e;}
+  G.mains=mains.map(m=>m.i);
+  G.wasLand=new Uint8Array(N);for(let i=0;i<N;i++)G.wasLand[i]=G.elev[i]>=G.SEA[1]?1:0;
+  G.ft=new Int16Array(N);
+}
+function mkPlayer(id,pers,human){
+  const p={id,name:human?'You':pers,pers,col:PERS[pers].col,human:!!human,alive:true,res:{t:8,s:4,l:0},techs:[],cur:null,rp:0,mood:0,fx:{},peak:1,arkStage:0,arkCity:-1,named:0,stance:1,gift:0,inc:{f:0,t:0,s:0,l:0,rp:0,up:0},explored:new Uint8Array(N),vis:new Uint8Array(N)};
+  calcFx(p);return p;
+}
+function makePlayers(){
+  const names=['Hoarder','Zealot','Merchant','Raider'];
+  for(let i=names.length-1;i>0;i--){const j=ri(0,i);[names[i],names[j]]=[names[j],names[i]];}
+  G.players=[mkPlayer(0,'Human',true)];
+  for(let k=0;k<3;k++){const p=mkPlayer(k+1,names[k],false);p.stance={Hoarder:1,Zealot:1,Merchant:2,Raider:0}[names[k]];G.players.push(p);}
+  const mains=G.mains.slice();for(let i=mains.length-1;i>0;i--){const j=ri(0,i);[mains[i],mains[j]]=[mains[j],mains[i]];}
+  G.players.forEach((p,k)=>{
+    const m=mains[k%mains.length];const i=startSpot(m);
+    const c=addCity(p,i);
+    spawn(p,'W',i);
+    if(p.human){const s=NB[i].find(j=>!isWater(j)&&G.cityAt[j]<0);spawn(p,'C',s!==undefined?s:i);}
+  });
+}
+function startSpot(m){
+  let best=-1,bd=1e9;
+  for(const tol of [0,1]){
+    for(let i=0;i<N;i++){
+      if(G.elev[i]<G.SEA[1]+0.3)continue;const d=dist(m,i);
+      if(d<2||d>3+tol)continue;if(G.cities.some(c=>dist(c.i,i)<5))continue;
+      const e=G.elev[i];if(!tol&&(e<1.8||e>3.8))continue;
+      const sc=Math.abs(e-2.6)+rnd()*0.3;if(sc<bd){bd=sc;best=i;}
+    }
+    if(best>=0)break;
+  }
+  return best>=0?best:m;
+}
+function addCity(p,i){
+  const pool=POOL[p.pers];const nm=pool[p.named%pool.length]+(p.named>=pool.length?' II':'');p.named++;
+  const c={id:G.nid++,owner:p.id,i,name:nm,pop:1,fb:0,wall:0,hp:18,build:null,y:{f:0,t:0,s:0,l:0},prod:0,sur:0,work:[]};
+  G.cities.push(c);computeOwner();return c;
+}
+function spawn(p,k,i,pop){
+  const u={id:G.nid++,o:p.id,k,i,hp:hpMax({k}),mp:0,pop:k==='R'?(pop||1):0,fort:0,goal:-1,mode:''};
+  u.mp=maxMp(u);G.units.push(u);return u;
+}
+function computeOwner(){
+  G.own=new Int8Array(N).fill(-1);G.ownCity=new Int16Array(N).fill(-1);G.cityAt=new Int16Array(N).fill(-1);
+  for(const c of G.cities)G.cityAt[c.i]=c.id;
+  for(let i=0;i<N;i++){let bd=9,bc=null;for(const c of G.cities){const d=dist(c.i,i);if(d<=2&&d<bd){bd=d;bc=c;}}if(bc){G.own[i]=bc.owner;G.ownCity[i]=bc.id;}}
+}
+function refreshFt(){for(let i=0;i<N;i++)G.ft[i]=floodTurn(G.elev[i],G.turn);}
+
+/* ---------- economy ---------- */
+function tileY(i,p){
+  const h=G.elev[i]-G.SEA[G.turn];const y={f:0,t:0,s:0,l:0};
+  if(h<0){if(!G.wasLand[i])return y;if(p.fx.fish)y.f=1;if(p.fx.dive)y.l=1+(p.fx.dredge?1:0);if(p.fx.reclaim)y.s=1;return y;}
+  if(h<1.2){y.f=3;return y;}if(h<2.8){y.f=2;y.t=2;return y;}if(h<4.5){y.f=1;y.t=1;y.s=2;return y;}y.s=3;return y;
+}
+function calcCity(c){
+  const p=G.players[c.owner];const tiles=[];
+  for(let i=0;i<N;i++)if(G.ownCity[i]===c.id&&i!==c.i){const y=tileY(i,p);tiles.push({i,y,s:y.f*1.3+y.t+y.s*0.9+y.l*2});}
+  tiles.sort((a,b)=>b.s-a.s);
+  const y=tileY(c.i,p);const k=Math.min(tiles.length,c.pop+1);
+  c.work=tiles.slice(0,k).map(t=>t.i);
+  for(let j=0;j<k;j++){const t=tiles[j].y;y.f+=t.f;y.t+=t.t;y.s+=t.s;y.l+=t.l;}
+  y.f+=1;c.y=y;c.sur=y.f-2*c.pop;
+  const mm=1+0.1*clamp(p.mood,-3,2);
+  c.prod=(1+c.pop*0.8+y.t*0.7+y.s*0.4)*mm*(p.fx.crane?1.1:1)*(p.human||p._sim?1:0.85);
+}
+function buildInfo(c,k){
+  const p=G.players[c.owner],f=p.fx;let cost=0,need={},ok=true,why='';
+  if(k==='wall'){cost=14*(c.wall+1);need.t=6*(c.wall+1);if(c.wall>=f.wallCap){ok=false;why='At wall cap';}}
+  else if(k==='ark'){const s=p.arkStage+1;if(s>5){ok=false;why='Ark complete';}else{cost=Math.round(ARKCOST[s-1]*f.arkDisc);need.s=8*s;if(f.ark<s){ok=false;why='Needs Ark tech '+s;}else if(p.arkCity>=0&&p.arkCity!==c.id){ok=false;why='Ark is elsewhere';}else if(effElev(c)<4.8){ok=false;why='Needs 4.8 m elevation';}}}
+  else if(UT[k]&&k!=='R'){const u=UT[k];cost=u.cost;if(u.t)need.t=u.t;if(u.l)need.l=u.l;
+    if(k==='T'&&c.pop<2){ok=false;why='Needs pop 2';}
+    if(k==='K'&&!f.skiff){ok=false;why='Needs Reed skiffs';}
+    if(k==='S'&&!f.warship){ok=false;why='Needs Ironclads';}
+    if((k==='K'||k==='S')&&ok&&!NB[c.i].some(j=>isWater(j))){ok=false;why='Needs a coast';}}
+  else{ok=false;why='Unknown';}
+  const afford=Object.keys(need).every(r=>p.res[r]>=need[r]);
+  return{ok,cost,need,afford,why};
+}
+function setBuild(c,k){const i=buildInfo(c,k);if(!i.ok)return false;const keep=c.build?c.build.p:(c.carry||0);c.carry=0;c.build={k,p:keep};return true;}
+function placeFor(c,k){
+  const land=UT[k].land,cap=i=>G.units.filter(u=>u.i===i).length;
+  if(land&&cap(c.i)<2)return c.i;
+  for(const j of NB[c.i]){if(!!land===!isWater(j)&&cap(j)===0&&G.cityAt[j]<0)return j;}
+  return -1;
+}
+function completeBuild(c){
+  const p=G.players[c.owner],b=c.build,info=buildInfo(c,b.k);
+  if(!info.ok){if(b.k==='wall'||b.k==='ark')c.build=null;return;}
+  if(b.p<info.cost||!info.afford)return;
+  if(b.k==='wall'){c.wall++;if(p.human)glog(c.name+' raised sea wall level '+c.wall+'.','good');}
+  else if(b.k==='ark'){p.arkStage++;p.arkCity=c.id;glog((p.human?'Your':p.name+"'s")+' Ark reached stage '+p.arkStage+' of 5.',p.human?'good':'');}
+  else{const at=placeFor(c,b.k);if(at<0)return;if(b.k==='T'){if(c.pop<2)return;c.pop--;}spawn(p,b.k,at);if(p.human)glog(c.name+' built a '+UT[b.k].n.toLowerCase()+'.','');}
+  for(const r in info.need)p.res[r]-=info.need[r];
+  const left=b.p-info.cost;
+  if(b.k==='wall'||b.k==='ark'||p.human){c.build=null;c.carry=Math.max(0,Math.min(left,info.cost));}else b.p=left;
+}
+function economy(p){
+  const cs=citiesOf(p);let rp=0,f=0;const inc={f:0,t:0,s:0,l:0,rp:0,up:0};
+  for(const c of cs){
+    calcCity(c);
+    c.fb+=c.sur;if(c.fb>=8+4*c.pop){if(c.pop<8)c.pop++;c.fb=0;}else if(c.fb<-6){if(c.pop>1)c.pop--;c.fb=0;}
+    if(c.build){c.build.p+=c.prod;completeBuild(c);}
+    rp+=Math.floor(c.pop*0.5)+1+p.fx.rpc;f+=c.sur;
+    inc.t+=c.y.t*0.5;inc.s+=c.y.s*0.5;inc.l+=c.y.l;
+  }
+  let partners=0;for(const q of G.players)if(q!==p&&q.alive&&G.trade[p.id*PN+q.id]&&!atWar(p.id,q.id))partners++;
+  inc.t+=2*partners;inc.l+=partners;
+  let up=0;for(const c of cs)up+=c.wall*c.wall*0.6*p.fx.upk;
+  p.res.t+=inc.t;p.res.s+=inc.s-up;p.res.l+=inc.l;
+  if(p.res.s<0){let w=null;for(const c of cs)if(c.wall>0&&(!w||c.wall>w.wall))w=c;if(w){w.wall--;if(p.human)glog('Unpaid upkeep: '+w.name+"'s sea wall fell to level "+w.wall+'.','bad');}p.res.s=0;}
+  rp+=inc.l;inc.rp=rp;inc.f=f;inc.up=up;p.inc=inc;
+  p.rp+=rp;
+  if(p.cur){const t=TECH[p.cur];if(p.rp>=t.cost){p.rp-=t.cost;p.techs.push(t.id);calcFx(p);p.cur=null;if(p.human)glog('Researched '+t.n+'. '+t.d+'.','good');}}
+  p.mood+=clamp(-p.mood,-0.25,0.25);
+  p.peak=Math.max(p.peak,totalPop(p));
+}
+
+/* ---------- movement and combat ---------- */
+function canEnd(u,j){
+  const land=UT[u.k].land;if(!!land===isWater(j))return false;
+  const others=G.units.filter(x=>x.i===j&&x!==u);
+  if(others.some(x=>x.o!==u.o))return false;
+  const cap=G.cityAt[j]>=0?2:1;return others.length<cap;
+}
+function reach(u,limit){
+  limit=limit===undefined?99:limit;
+  const p=G.players[u.o],land=UT[u.k].land;
+  const dist_=new Int16Array(N).fill(-1),prev=new Int16Array(N).fill(-1),done=new Uint8Array(N);
+  const occ=new Array(N);for(const x of G.units)(occ[x.i]||(occ[x.i]=[])).push(x);
+  dist_[u.i]=0;const open=[u.i];
+  while(open.length){
+    let bi=0;for(let k=1;k<open.length;k++)if(dist_[open[k]]<dist_[open[bi]])bi=k;
+    const a=open.splice(bi,1)[0];if(done[a])continue;done[a]=1;
+    for(const j of NB[a]){
+      if(done[j])continue;
+      const w=isWater(j);let cost=1;
+      if(land){if(w){if(!p.fx.barge)continue;cost=2;}}else if(!w)continue;
+      const nd=dist_[a]+cost;if(nd>limit)continue;
+      let blocked=false;
+      for(const x of occ[j]||[])if(x.o!==u.o)blocked=true;
+      if(G.cityAt[j]>=0&&cityById(G.cityAt[j]).owner!==u.o)blocked=true;
+      if(blocked)continue;
+      if(dist_[j]<0||nd<dist_[j]){dist_[j]=nd;prev[j]=a;open.push(j);}
+    }
+  }
+  return{dist:dist_,prev};
+}
+function moveOptions(u){
+  const R=reach(u,u.mp);const set=[];
+  for(let j=0;j<N;j++)if(j!==u.i&&R.dist[j]>0&&R.dist[j]<=u.mp&&canEnd(u,j))set.push(j);
+  return{R,set};
+}
+function enemyAt(u,i){
+  const land=UT[u.k].land;
+  const us=G.units.filter(x=>x.i===i&&x.o!==u.o&&atWar(u.o,x.o)&&(!land||UT[x.k].land));
+  const c=G.cityAt[i]>=0?cityById(G.cityAt[i]):null;
+  return{units:us,city:c&&c.owner!==u.o&&atWar(u.o,c.owner)?c:null};
+}
+function attackTargets(u,R){
+  const out=[];if(u.mp<1||UT[u.k].str<2)return out;
+  const seen={};
+  const cand=[];for(let j=0;j<N;j++)if(j===u.i||(R.dist[j]>=0&&R.dist[j]<=u.mp-1&&canEnd(u,j)))cand.push(j);
+  for(const j of cand)for(const e of NB[j]){if(seen[e])continue;const t=enemyAt(u,e);if(t.units.length||t.city){seen[e]=1;out.push({i:e,from:j});}}
+  return out;
+}
+function ustr(u){const f=G.players[u.o].fx;return UT[u.k].str+(UT[u.k].land?(UT[u.k].str>=2?f.str:0):f.shipStr);}
+function defStr(u,i){
+  let s=ustr(u);const h=G.elev[i]-G.SEA[G.turn];if(h>=2.8)s*=1.25;
+  if(G.cityAt[i]>=0){const c=cityById(G.cityAt[i]);if(c.owner===u.o)s+=3+2*c.wall;}
+  return s*(0.5+0.5*u.hp/hpMax(u));
+}
+function attackHex(a,i){
+  const t=enemyAt(a,i);if(!t.units.length&&!t.city)return false;
+  if(!NB[a.i].includes(i))return false;
+  const A=ustr(a)*(0.5+0.5*a.hp/hpMax(a));
+  let d=null,D=0;
+  for(const x of t.units){const s=defStr(x,i);if(s>D||!d){D=s;d=x;}}
+  const roll=()=>0.75+0.5*rnd();
+  if(d){
+    const r=A/(A+D);const dd=Math.max(1,Math.round(8*r*roll())),da=Math.round(8*(1-r)*roll());
+    d.hp-=dd;a.hp-=da;a.mp=0;a.fort=0;
+    if(d.hp<=0){G.units=G.units.filter(x=>x!==d);noteLoss(d,a);if(UT[a.k].land&&a.hp>0&&!enemyAt(a,i).units.length&&!enemyAt(a,i).city&&canEnd(a,i)){a.i=i;}}
+    if(a.hp<=0){G.units=G.units.filter(x=>x!==a);noteLoss(a,d);}
+  }else{
+    const c=t.city;D=4+2*c.wall;const r=A/(A+D);
+    const dd=Math.max(1,Math.round(9*r*roll())),da=Math.round(5*(1-r)*roll());
+    c.hp-=dd;a.hp-=da;a.mp=0;a.fort=0;
+    if(a.hp<=0){G.units=G.units.filter(x=>x!==a);noteLoss(a,null);}
+    else if(c.hp<=0){if(UT[a.k].land&&canEnd(a,i)){captureCity(a,c);}else c.hp=1;}
+  }
+  return true;
+}
+function noteLoss(dead,by){
+  const p=G.players[dead.o];if(p.human||(by&&by.o===0))glog((p.human?'Your ':p.name+' ')+UT[dead.k].n.toLowerCase()+' was lost in battle.',p.human?'bad':'good');
+  if(dead.k==='R'||dead.k==='T')checkEnd();
+}
+function captureCity(a,c){
+  const old=G.players[c.owner],nw=G.players[a.o];
+  glog(nw.name==='You'?'You captured '+c.name+'.':nw.name+' captured '+c.name+'.',(nw.human?'good':(old.human?'bad':'')));
+  c.owner=a.o;c.pop=Math.max(1,c.pop-1);c.wall=0;c.hp=6;c.build=null;c.fb=0;
+  if(old.arkCity===c.id){old.arkCity=-1;old.arkStage=0;}
+  a.i=c.i;computeOwner();checkEnd();
+}
+function foundOk(u){
+  if(u.k!=='T'&&!(u.k==='R'&&u.pop>=2))return false;
+  if(isWater(u.i))return false;
+  return !G.cities.some(c=>dist(c.i,u.i)<3);
+}
+function foundCity(u){
+  if(!foundOk(u))return false;const p=G.players[u.o];
+  const c=addCity(p,u.i);if(u.k==='R')c.pop=Math.min(5,u.pop);
+  G.units=G.units.filter(x=>x!==u);calcCity(c);
+  glog((p.human?'You':p.name)+' founded '+c.name+'.',p.human?'good':'');return true;
+}
+function joinCity(u){
+  const c=G.cityAt[u.i]>=0?cityById(G.cityAt[u.i]):null;if(!c||u.k!=='R')return false;
+  const rp=G.players[u.o],cp=G.players[c.owner];
+  if(c.owner!==u.o&&!G.treaty[u.o*PN+c.owner])return false;
+  c.pop=Math.min(8,c.pop+u.pop);cp.mood=Math.max(-3,cp.mood-0.25*u.pop);
+  G.units=G.units.filter(x=>x!==u);
+  if(rp.human||cp.human)glog(u.pop+' refugees joined '+c.name+'.'+(cp.human?' Unrest rises.':''),cp.human?'':'');
+  return true;
+}
+function evacuate(c){
+  const p=G.players[c.owner];
+  let at=placeFor(c,'R');if(at<0)at=-1;
+  if(at<0)return null;
+  const u=spawn(p,'R',at,c.pop);u.mp=UT.R.mp;
+  G.cities=G.cities.filter(x=>x!==c);
+  if(p.arkCity===c.id){p.arkCity=-1;p.arkStage=0;}
+  computeOwner();
+  glog((p.human?'You':p.name)+' evacuated '+c.name+' ('+u.pop+' people).',p.human?'':'');
+  return u;
+}
+function moveUnit(u,j){
+  const R=reach(u,u.mp);if(!(R.dist[j]>0&&R.dist[j]<=u.mp&&canEnd(u,j)))return false;
+  u.mp-=R.dist[j];u.i=j;u.fort=0;return true;
+}
+function stepToward(u,target,R){
+  R=R||reach(u,99);if(R.dist[target]<0)return false;
+  const path=[];let k=target;while(k!==u.i){path.push(k);k=R.prev[k];if(k<0)return false;}
+  path.reverse();let best=-1;
+  for(const j of path){if(R.dist[j]<=u.mp){if(canEnd(u,j))best=j;}else break;}
+  if(best<0)return false;u.mp-=R.dist[best];u.i=best;return true;
+}
+
+/* ---------- turn flow ---------- */
+function startTurn(){
+  for(const u of G.units){u.mp=maxMp(u);const heal=(G.cityAt[u.i]>=0?4:2);u.hp=Math.min(hpMax(u),u.hp+heal);}
+  for(const c of G.cities)c.hp=Math.min(18,c.hp+3);
+}
+function applyTide(){
+  const sea=G.SEA[G.turn];
+  for(const c of G.cities.slice()){
+    if(effElev(c)<sea){
+      const p=G.players[c.owner];
+      glog(c.name+' drowned'+(p.human?'. '+c.pop+' people were lost.':'.'),p.human?'bad':'');
+      if(p.human)p.mood=Math.max(-3,p.mood-2);
+      if(p.arkCity===c.id){p.arkCity=-1;p.arkStage=0;}
+      G.cities=G.cities.filter(x=>x!==c);
+    }
+  }
+  computeOwner();
+  for(const u of G.units.slice()){
+    if(UT[u.k].land&&isWater(u.i)){
+      const s=NB[u.i].find(j=>!isWater(j)&&G.units.filter(x=>x.i===j).length===0&&(G.cityAt[j]<0||cityById(G.cityAt[j]).owner===u.o));
+      if(s!==undefined)u.i=s;
+      else{G.units=G.units.filter(x=>x!==u);const p=G.players[u.o];if(p.human)glog('A '+UT[u.k].n.toLowerCase()+' drowned.','bad');}
+    }
+  }
+}
+function updateFog(){
+  const p=G.players[0];p.vis.fill(0);
+  const mark=(i,r)=>{for(let j=0;j<N;j++)if(dist(i,j)<=r){p.vis[j]=1;p.explored[j]=1;}};
+  for(const c of G.cities)if(c.owner===0)mark(c.i,3);
+  for(const u of G.units)if(u.o===0)mark(u.i,u.k==='C'?3:(UT[u.k].land?2:3+(p.fx.shipMove?1:0)));
+}
+function nextTurn(){
+  if(G.over)return;
+  for(const p of G.players)if(p.alive&&!p.human)aiTurn(p);
+  for(const p of G.players)if(p.alive)economy(p);
+  if(G.turn>=TURNS){endGame();return;}
+  G.turn++;
+  applyTide();checkEnd();
+  if(G.over){refreshFt();return;}
+  startTurn();updateFog();refreshFt();
+  G.hist=G.hist||[];
+}
+function landShare(){
+  const sea=G.SEA[TURNS],tot=[0,0,0,0];let land=0;
+  for(let i=0;i<N;i++)if(G.elev[i]>=sea){land++;if(G.own[i]>=0)tot[G.own[i]]++;}
+  return{land,tot};
+}
+function endAs(kind,msg){if(G.over)return;const s=landShare();G.over={kind,msg,turn:G.turn,share:s,win:kind==='ark'||kind==='dominion'||kind==='pact'||kind==='survivor'};glog(msg,G.over.win?'good':'bad');}
+function checkEnd(){
+  if(G.over)return;
+  for(const p of G.players){
+    p.alive=G.cities.some(c=>c.owner===p.id)||G.units.some(u=>u.o===p.id&&(u.k==='T'||u.k==='R'));
+    if(!p.alive){G.units=G.units.filter(u=>u.o!==p.id);if(!p.human)glog(p.name+' is gone.','');}
+  }
+  const h=G.players[0];
+  if(!h.alive)return endAs('defeat','Your people are gone. The sea took everything.');
+  for(const p of G.players)if(p.alive&&p.arkStage>=5&&totalPop(p)>=0.6*p.peak){
+    return p.human?endAs('ark','The Ark launched with '+totalPop(p)+' people aboard.'):endAs('defeat',p.name+' launched their Ark and left you behind.');
+  }
+  if(!G.players.some(p=>p.alive&&!p.human))endAs('dominion','No rival remains.');
+}
+function endGame(){
+  computeOwner();const s=landShare();const h=G.players[0];
+  if(!h.alive)return endAs('defeat','Your people are gone.');
+  if(G.pact>=0&&G.players[G.pact].alive&&!atWar(0,G.pact))return endAs('pact','You and '+G.players[G.pact].name+' outlasted the sea together.');
+  const mx=Math.max(...s.tot);
+  if(s.tot[0]*2>s.land)return endAs('dominion','You hold '+s.tot[0]+' of the last '+s.land+' hexes of land.');
+  if(s.tot[0]===mx&&s.tot[0]>0)return endAs('survivor','You hold the most high ground, but not a majority.');
+  return endAs('defeat','Another power holds more of the last land.');
+}
+
+/* ---------- diplomacy ---------- */
+function declareWar(a,b){
+  if(atWar(a,b))return;
+  G.war[a*PN+b]=G.war[b*PN+a]=1;G.warStart[a*PN+b]=G.warStart[b*PN+a]=G.turn;
+  G.trade[a*PN+b]=G.trade[b*PN+a]=0;G.treaty[a*PN+b]=G.treaty[b*PN+a]=0;
+  if(G.pact===a||G.pact===b)G.pact=-1;
+  const pa=G.players[a],pb=G.players[b];
+  if(a===0)pb.stance=0;else if(b===0)pa.stance=0;
+  glog((pa.human?'You declared':pa.name+' declared')+' war on '+(pb.human?'you':pb.name)+'.',(pa.human||pb.human)?'bad':'');
+}
+function makePeace(a,b){
+  G.war[a*PN+b]=G.war[b*PN+a]=0;G.peaceOffer[a]=G.peaceOffer[b]=0;
+  const pa=G.players[a],pb=G.players[b];if(a===0)pb.stance=1;else if(b===0)pa.stance=1;
+  glog('Peace between '+(pa.human?'you':pa.name)+' and '+(pb.human?'you':pb.name)+'.',(pa.human||pb.human)?'good':'');
+}
+function dip(act,q){
+  const h=G.players[0],o=G.players[q];if(!o.alive)return 'They are gone.';
+  if(act==='gift'){if(h.res.s<8)return 'Needs 8 stone.';if(o.stance>=2)return 'Already friendly.';if(atWar(0,q))return 'You are at war.';h.res.s-=8;o.stance=Math.min(2,o.stance+1);return o.name+' warms to you.';}
+  if(act==='trade'){if(atWar(0,q))return 'You are at war.';if(o.stance<1)return o.name+' will not trade yet.';G.trade[q]=G.trade[q*PN]=1;return 'Trade deal signed: +2 timber and +1 salvage a turn.';}
+  if(act==='treaty'){if(atWar(0,q))return 'You are at war.';if(o.stance<2)return o.name+' needs to be friendly first.';G.treaty[q]=G.treaty[q*PN]=1;return 'Refugee treaty signed. Refugees can resettle in each other\'s cities.';}
+  if(act==='war'){declareWar(0,q);return 'War declared.';}
+  if(act==='peace'){if(!atWar(0,q))return 'Not at war.';if(G.peaceOffer[q]||(G.turn-G.warStart[q]>=5&&(o.pers==='Merchant'||rnd()<0.5))){makePeace(0,q);return 'Peace agreed.';}return o.name+' refuses for now.';}
+  if(act==='pact'){const al=G.players.filter(p=>p.alive);if(al.length!==2)return 'A pact needs exactly two survivors.';if(o.stance<2)return o.name+' needs to be friendly first.';if(atWar(0,q))return 'You are at war.';G.pact=q;return 'Pact sealed. Hold peace until turn 100 and you both win. Betrayal stays possible.';}
+  return '';
+}
+
+/* ---------- AI ---------- */
+function milCount(p){return unitsOf(p).filter(u=>u.k==='W'||u.k==='K'||u.k==='S').length;}
+function nearestCityDist(p,q){let b=99;for(const a of citiesOf(p))for(const c of citiesOf(q))b=Math.min(b,dist(a.i,c.i));return b;}
+function aiTurn(p){
+  const pers=PERS[p.pers];
+  if(!p.cur){let best=null,bs=-1;for(const t of TECHS){if(!techAvail(p,t))continue;const s=(pers.tw[t.b]||1)*10-t.tier+rnd();if(s>bs){bs=s;best=t;}}if(best)p.cur=best.id;}
+  aiDiplomacy(p,pers);
+  p._spots=settleSpots(p);
+  for(const c of citiesOf(p).slice())if(G.cities.includes(c))aiCity(c,p,pers);
+  for(const u of unitsOf(p).slice())if(G.units.includes(u))aiUnit(u,p);
+}
+function aiDiplomacy(p,pers){
+  for(const q of G.players){
+    if(q===p||!q.alive)continue;
+    if(atWar(p.id,q.id)){
+      if(G.turn-G.warStart[p.id*PN+q.id]>=8&&rnd()<0.12){if(q.human)G.peaceOffer[p.id]=1;else makePeace(p.id,q.id);}
+      continue;
+    }
+    const d=nearestCityDist(p,q);if(d>9)continue;
+    const my=milCount(p),th=milCount(q);let go=false;
+    if(p.pers==='Raider'&&G.turn>=15&&my>=th*0.8&&rnd()<0.1)go=true;
+    if(p.pers==='Zealot'&&G.turn>=35&&q.arkStage>=2&&rnd()<0.25)go=true;
+    if(G.turn>=70&&my>th*1.5&&rnd()<0.08)go=true;
+    if(G.pact>=0&&((p.human&&G.pact===q.id)||(q.human&&G.pact===p.id))&&!(p.pers==='Raider'&&G.turn>=80&&rnd()<0.1))go=false;
+    if(go)declareWar(p.id,q.id);
+  }
+}
+function settleSpots(p){
+  const own=citiesOf(p);if(!own.length)return[];const out=[];
+  for(let i=0;i<N;i++){
+    if(isWater(i)||G.own[i]>=0)continue;if(G.ft[i]-G.turn<30)continue;
+    if(G.cities.some(c=>dist(c.i,i)<3))continue;
+    const d=Math.min(...own.map(c=>dist(c.i,i)));if(d>8)continue;
+    let nl=0;for(let j=0;j<N;j++)if(dist(i,j)<=2&&!isWater(j))nl++;
+    out.push({i,s:(G.ft[i]-G.turn)*0.4+G.elev[i]-d*1.2+nl*0.2});
+  }
+  out.sort((a,b)=>b.s-a.s);return out.slice(0,6).map(x=>x.i);
+}
+function aiCity(c,p,pers){
+  const e=effElev(c),fT=floodTurn(e),left=fT-G.turn;
+  const wallInfo=buildInfo(c,'wall');
+  const ext=wallInfo.ok?floodTurn(e+p.fx.wallPer)-fT:0;
+  if(left<=2){
+    const b=c.build;
+    if(b&&b.k==='wall'&&wallInfo.ok&&b.p+c.prod*left>=wallInfo.cost&&wallInfo.afford&&ext>=3)return;
+    if(c.wall<p.fx.wallCap&&ext>=4&&p.arkCity===c.id)return;
+    aiEvac(c,p);return;
+  }
+  const cs=citiesOf(p),mil=milCount(p),war=G.players.some(q=>q!==p&&q.alive&&atWar(p.id,q.id));
+  const garrison=G.units.some(u=>u.o===p.id&&u.i===c.i&&u.k==='W');
+  const settlers=unitsOf(p).filter(u=>u.k==='T').length;
+  const sc={};
+  if(left<=18&&wallInfo.ok&&ext>=3&&(c.pop>=2||p.arkCity===c.id))sc.wall=10*pers.walls;
+  const ark=buildInfo(c,'ark');if(ark.ok&&(pers.ark>1?G.turn>30:G.turn>50))sc.ark=7*pers.ark;
+  const stg=buildInfo(c,'T');if(stg.ok&&settlers<1&&p._spots.length&&cs.length<6&&G.turn<70)sc.T=6*pers.expand;
+  if(!garrison)sc.W=8;else if(war&&mil<cs.length*2)sc.W=5*(1+pers.war);else if(mil<cs.length*1.5)sc.W=2;
+  if(war&&p.fx.skiff&&rnd()<0.2)sc[buildInfo(c,'S').ok?'S':'K']=4;
+  if(!Object.keys(sc).length)sc.W=1;
+  let bk=null,bs=-1;for(const k in sc)if(sc[k]>bs&&buildInfo(c,k).ok){bs=sc[k];bk=k;}
+  if(!bk)return;
+  if(!c.build||(c.build.k!==bk&&(bk==='wall'||bk==='ark'||c.build.p<3)))setBuild(c,bk);
+}
+function refugeDest(p,from,pop){
+  const tmp={id:-1,o:p.id,k:'R',i:from,mp:2,hp:5,pop};
+  const R=reach(tmp,99);let best=null,bs=1e9;
+  for(const c of G.cities){
+    if(c.i===from||R.dist[c.i]<0&&!NB[c.i].some(j=>R.dist[j]>=0))continue;
+    const own=c.owner===p.id;if(!own&&!G.treaty[p.id*PN+c.owner])continue;
+    if(floodTurn(effElev(c))-G.turn<12)continue;
+    const d=R.dist[c.i]>=0?R.dist[c.i]:Math.min(...NB[c.i].filter(j=>R.dist[j]>=0).map(j=>R.dist[j]+1));
+    const s=d+(own?0:3);if(s<bs){bs=s;best={i:c.i,mode:'join'};}
+  }
+  if(pop>=2&&p._spots)for(const s of p._spots){if(R.dist[s]<0)continue;const sc=R.dist[s]+2;if(sc<bs){bs=sc;best={i:s,mode:'found'};}}
+  return best;
+}
+function aiEvac(c,p){
+  const dest=refugeDest(p,c.i,c.pop);if(!dest)return false;
+  const u=evacuate(c);if(u){u.goal=dest.i;u.mode=dest.mode;}return !!u;
+}
+function aiUnit(u,p){
+  if(u.mp<=0)return;
+  if(u.k==='R'){
+    if(u.goal<0||(u.mode==='join'&&G.cityAt[u.goal]<0)){const d=refugeDest(p,u.i,u.pop);if(d){u.goal=d.i;u.mode=d.mode;}else return;}
+    if(u.i===u.goal||NB[u.i].includes(u.goal)&&u.mode==='join'){
+      if(u.mode==='join'){
+        const c=G.cityAt[u.goal]>=0?cityById(G.cityAt[u.goal]):null;
+        if(c){if(u.i!==c.i){const R=reach(u,2);if(R.dist[c.i]<0&&c.owner!==u.o){/* adjacent entry into allied city */u.i=c.i;}else if(R.dist[c.i]>=0)u.i=c.i;else u.i=c.i;}joinCity(u);}
+      }else foundCity(u);
+      return;
+    }
+    stepToward(u,u.goal);
+    if(u.i===u.goal){if(u.mode==='join')joinCity(u);else foundCity(u);}
+    return;
+  }
+  if(u.k==='T'){
+    if(foundOk(u)&&p._spots.includes(u.i)){foundCity(u);return;}
+    const R=reach(u,99);let best=-1,bd=99;
+    for(const s of p._spots)if(R.dist[s]>=0&&R.dist[s]<bd){bd=R.dist[s];best=s;}
+    if(best<0){const c=G.cityAt[u.i]>=0?cityById(G.cityAt[u.i]):null;if(c&&c.owner===u.o){c.pop=Math.min(8,c.pop+1);G.units=G.units.filter(x=>x!==u);}return;}
+    stepToward(u,best,R);if(u.i===best&&foundOk(u))foundCity(u);return;
+  }
+  if(u.k==='C')return;
+  const land=UT[u.k].land;
+  const R=reach(u,99);const enemies=[];
+  for(const x of G.units)if(x.o!==p.id&&atWar(p.id,x.o)&&(UT[x.k].land||!land))enemies.push({i:x.i,w:1});
+  for(const c of G.cities)if(c.owner!==p.id&&atWar(p.id,c.owner))enemies.push({i:c.i,w:2});
+  let best=null,bs=1e9;
+  for(const e of enemies)for(const n of NB[e.i]){
+    const d=n===u.i?0:R.dist[n];if(d<0||(n!==u.i&&!canEnd(u,n)))continue;
+    const s=d-e.w*2;if(s<bs){bs=s;best={e,n};}
+  }
+  if(best&&bs<14&&u.hp>=5){
+    if(u.i!==best.n)stepToward(u,best.n,R);
+    if(u.mp>=1&&NB[u.i].includes(best.e.i))attackHex(u,best.e.i);
+    return;
+  }
+  if(land){
+    const here=G.cityAt[u.i]>=0&&cityById(G.cityAt[u.i]).owner===p.id;
+    let tgt=-1,bd=99;
+    for(const c of citiesOf(p)){const g=G.units.some(x=>x!==u&&x.o===p.id&&x.i===c.i&&x.k==='W');if(!g){const d=R.dist[c.i];if(d>=0&&d<bd){bd=d;tgt=c.i;}}}
+    if(tgt>=0&&(!here||G.units.filter(x=>x.o===p.id&&x.i===u.i&&x.k==='W').length>1||true)&&tgt!==u.i)stepToward(u,tgt,R);
+    else if(!here){let b2=-1,d2=99;for(const c of citiesOf(p)){const d=R.dist[c.i];if(d>=0&&d<d2){d2=d;b2=c.i;}}if(b2>=0)stepToward(u,b2,R);}
+  }
+}
+function serialize(){return JSON.stringify(G,(k,v)=>ArrayBuffer.isView(v)?{__ta:v.constructor.name,d:Array.from(v)}:v);}
+function deserialize(s){const g=JSON.parse(s,(k,v)=>v&&v.__ta?new (typeof globalThis!=='undefined'?globalThis:window)[v.__ta](v.d):v);return g;}
+
+/* ================= UI ================= */
+const $=id=>document.getElementById(id);
+const S={hex:-1,unit:-1,hover:-1,moves:[],targets:[],confirm:0,dmsg:'',pop:false};
+const V={s:20,ox:0,oy:0,w:0,h:0,dpr:1};
+const SQ=Math.sqrt(3);
+const C={bg:'#07121A',t1:'#5E5C3C',t2:'#857B4C',t3:'#B39A5C',t4:'#E6D9AE',shallow:'#0F3345',deep:'#081822',fog:'#0B1620',brass:'#E3B04B',tide:'#4FB7D6',danger:'#F0614A'};
+const SAVE='ebb-save-v1';
+let hatchCv=null,toastT=0;
+const f1=n=>(Math.round(n*10)/10).toFixed(1);
+const f0=n=>Math.round(n);
+const pc=i=>G.players[i].col;
+
+function save(){try{localStorage.setItem(SAVE,serialize());}catch(e){}}
+function loadSave(){try{const s=localStorage.getItem(SAVE);if(!s)return null;const g=deserialize(s);return g&&g.turn?g:null;}catch(e){return null;}}
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>{t.style.display='none';},2600);}
+
+/* ---------- geometry ---------- */
+function resize(){
+  const wrap=$('mapwrap'),w=Math.max(200,wrap.clientWidth),h=Math.max(200,wrap.clientHeight),cv=$('map');
+  V.dpr=window.devicePixelRatio||1;cv.width=Math.round(w*V.dpr);cv.height=Math.round(h*V.dpr);cv.style.width=w+'px';cv.style.height=h+'px';
+  const s=Math.min(w/(SQ*(W+0.5)),h/(1.5*(H-1)+2));V.s=s;V.w=w;V.h=h;
+  V.ox=(w-SQ*s*(W+0.5))/2+SQ*s/2;V.oy=(h-(1.5*(H-1)+2)*s)/2+s;
+  if(G){draw();drawTide();placePopup();}
+}
+function ctr(i){const q=i%W,r=(i/W)|0;return{x:V.ox+SQ*V.s*(q+0.5*(r&1)),y:V.oy+1.5*V.s*r};}
+function hexAt(px,py){
+  const s=V.s,x=(px-V.ox)/s,y=(py-V.oy)/s;
+  const qf=SQ/3*x-y/3,rf=2/3*y,sf=-qf-rf;
+  let q=Math.round(qf),r=Math.round(rf),sr=Math.round(sf);
+  const dq=Math.abs(q-qf),dr=Math.abs(r-rf),ds=Math.abs(sr-sf);
+  if(dq>dr&&dq>ds)q=-r-sr;else if(dr>ds)r=-q-sr;
+  const col=q+((r-(r&1))>>1);if(col<0||col>=W||r<0||r>=H)return -1;return r*W+col;
+}
+function hexPath(ctx,x,y,r){ctx.beginPath();for(let k=0;k<6;k++){const a=Math.PI/180*(60*k-30);const px=x+r*Math.cos(a),py=y+r*Math.sin(a);k?ctx.lineTo(px,py):ctx.moveTo(px,py);}ctx.closePath();}
+function tileCol(i){const h=G.elev[i]-G.SEA[G.turn];if(h<0)return(G.wasLand[i]||h>-1)?C.shallow:C.deep;if(h<1.2)return C.t1;if(h<2.8)return C.t2;if(h<4.5)return C.t3;return C.t4;}
+function terrainName(i){const h=G.elev[i]-G.SEA[G.turn];if(h<0)return G.wasLand[i]?'Drowned land':'Open sea';if(h<1.2)return 'Shore';if(h<2.8)return 'Lowland';if(h<4.5)return 'Highland';return 'Peak';}
+
+/* ---------- map drawing ---------- */
+function getHatch(ctx){
+  if(!hatchCv){hatchCv=document.createElement('canvas');hatchCv.width=hatchCv.height=8;const x=hatchCv.getContext('2d');x.fillStyle=C.t1;x.fillRect(0,0,8,8);x.strokeStyle='#2F7F9C';x.lineWidth=3;x.beginPath();x.moveTo(-2,10);x.lineTo(10,-2);x.stroke();}
+  return ctx.createPattern(hatchCv,'repeat');
+}
+const UL={W:'W',C:'Sc',T:'Se',K:'Sk',S:'Sh'};
+function draw(){
+  if(!G)return;
+  const cv=$('map'),ctx=cv.getContext('2d');ctx.setTransform(V.dpr,0,0,V.dpr,0,0);ctx.clearRect(0,0,V.w,V.h);
+  const me=G.players[0],t=G.turn,s=V.s;
+  const hp=getHatch(ctx);
+  for(let i=0;i<N;i++){
+    const c=ctr(i);
+    if(!me.explored[i]){hexPath(ctx,c.x,c.y,s-1);ctx.fillStyle=C.fog;ctx.fill();continue;}
+    hexPath(ctx,c.x,c.y,s-1);ctx.fillStyle=tileCol(i);ctx.fill();
+    const land=G.elev[i]>=G.SEA[t];
+    if(land){
+      const left=G.ft[i]-t;
+      if(left<=2&&hp){ctx.fillStyle=hp;ctx.fill();}
+      else if(left<=6){ctx.fillStyle='rgba(240,97,74,.16)';ctx.fill();}
+    }else if(G.wasLand[i]&&(i*37)%5===0){
+      ctx.strokeStyle=C.tide;ctx.lineWidth=1.5;const d=s*0.16;ctx.beginPath();ctx.moveTo(c.x,c.y-d);ctx.lineTo(c.x+d,c.y);ctx.lineTo(c.x,c.y+d);ctx.lineTo(c.x-d,c.y);ctx.closePath();ctx.stroke();
+    }
+    if(!me.vis[i]){hexPath(ctx,c.x,c.y,s-1);ctx.fillStyle='rgba(7,18,26,.5)';ctx.fill();}
+  }
+  for(let i=0;i<N;i++){
+    if(!me.explored[i]||G.own[i]<0||G.elev[i]<G.SEA[t])continue;
+    const c=ctr(i);hexPath(ctx,c.x,c.y,s-2.6);ctx.strokeStyle=pc(G.own[i]);ctx.lineWidth=2.4;ctx.globalAlpha=me.vis[i]?0.95:0.55;ctx.stroke();ctx.globalAlpha=1;
+  }
+  for(const i of S.moves){const c=ctr(i);hexPath(ctx,c.x,c.y,s-1.5);ctx.fillStyle='rgba(79,183,214,.3)';ctx.fill();ctx.strokeStyle=C.tide;ctx.lineWidth=1.5;ctx.stroke();}
+  for(const tg of S.targets){const c=ctr(tg.i);hexPath(ctx,c.x,c.y,s-1.5);ctx.fillStyle='rgba(240,97,74,.28)';ctx.fill();ctx.strokeStyle=C.danger;ctx.lineWidth=2.6;ctx.stroke();}
+  if(S.hex>=0&&G.cityAt[S.hex]>=0){const sc=cityById(G.cityAt[S.hex]);if(sc.owner===0){for(let i=0;i<N;i++)if(G.ownCity[i]===sc.id){const c=ctr(i);hexPath(ctx,c.x,c.y,s-1);ctx.fillStyle='rgba(244,239,221,.09)';ctx.fill();}for(const j of sc.work){const c=ctr(j);ctx.beginPath();ctx.arc(c.x,c.y,Math.max(3,s*0.14),0,7);ctx.fillStyle=C.brass;ctx.fill();}}}
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const c of G.cities){
+    if(!me.explored[c.i])continue;const p=ctr(c.i),col=pc(c.owner),k=s*0.8;
+    ctx.fillStyle='#07121A';ctx.strokeStyle=col;ctx.lineWidth=2.4;
+    ctx.beginPath();if(ctx.roundRect)ctx.roundRect(p.x-k/2,p.y-k/2-s*0.08,k,k,5);else ctx.rect(p.x-k/2,p.y-k/2-s*0.08,k,k);ctx.fill();ctx.stroke();
+    ctx.fillStyle=col;ctx.font='700 '+Math.round(s*0.52)+'px IBM Plex Sans,sans-serif';ctx.fillText(c.pop,p.x,p.y-s*0.06);
+    for(let w=0;w<c.wall;w++){ctx.fillStyle='#F4EFDD';ctx.fillRect(p.x-k/2+3+w*(s*0.26),p.y+k/2-s*0.08-5,s*0.2,3);}
+    ctx.font='600 '+Math.max(10,Math.round(s*0.36))+'px IBM Plex Sans,sans-serif';ctx.lineWidth=3;ctx.strokeStyle='rgba(7,18,26,.9)';ctx.strokeText(c.name,p.x,p.y+k/2+s*0.2);ctx.fillStyle='#F4EFDD';ctx.fillText(c.name,p.x,p.y+k/2+s*0.2);
+  }
+  const stack={};
+  for(const u of G.units){
+    if(u.o!==0&&!me.vis[u.i])continue;
+    const n=stack[u.i]=(stack[u.i]||0)+1;const p=ctr(u.i);const onCity=G.cityAt[u.i]>=0;
+    let r=s*0.4,x=p.x,y=p.y;if(onCity){r=s*0.3;x+=s*0.52*(n===1?1:-1);y+=s*0.42;}else if(n>1){x+=s*0.3;y+=s*0.3;r=s*0.3;}
+    ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=pc(u.o);ctx.fill();ctx.lineWidth=2;ctx.strokeStyle=u.id===S.unit?'#F4EFDD':'#07121A';ctx.stroke();
+    ctx.fillStyle='#07121A';ctx.font='700 '+Math.round(r*0.95)+'px IBM Plex Sans,sans-serif';ctx.fillText(u.k==='R'?u.pop:UL[u.k],x,y+0.5);
+    if(u.hp<hpMax(u)){ctx.fillStyle='#07121A';ctx.fillRect(x-r,y+r+1,r*2,3);ctx.fillStyle=u.hp<4?C.danger:'#5FD3A5';ctx.fillRect(x-r,y+r+1,r*2*u.hp/hpMax(u),3);}
+    if(u.o===0&&u.mp>0&&!u.fort){ctx.beginPath();ctx.arc(x+r*0.8,y-r*0.8,3,0,7);ctx.fillStyle=C.brass;ctx.fill();}
+  }
+  if(S.hex>=0){const c=ctr(S.hex);hexPath(ctx,c.x,c.y,s-0.5);ctx.setLineDash([6,4]);ctx.strokeStyle='#F4EFDD';ctx.lineWidth=2.4;ctx.stroke();ctx.setLineDash([]);}
+  if(S.hover>=0&&S.hover!==S.hex){const c=ctr(S.hover);hexPath(ctx,c.x,c.y,s-1);ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1.5;ctx.stroke();}
+}
+function drawTide(){
+  if(!G)return;const cv=$('tidec'),cw=cv.clientWidth,ch=cv.clientHeight;if(!cw||!ch)return;
+  const dpr=window.devicePixelRatio||1;cv.width=cw*dpr;cv.height=ch*dpr;const ctx=cv.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,cw,ch);
+  const mx=6.2,bw=cw/TURNS,top=14,H2=ch-top;
+  for(let t=1;t<=TURNS;t++){
+    const h=Math.max(2,G.SEA[t]/mx*H2);ctx.globalAlpha=t>G.turn?0.3:1;ctx.fillStyle=t===G.turn?C.brass:C.tide;ctx.fillRect((t-1)*bw+0.5,ch-h,Math.max(1,bw-1),h);
+  }
+  ctx.globalAlpha=1;ctx.fillStyle=C.brass;ctx.font='600 11px IBM Plex Sans,sans-serif';ctx.textAlign='center';
+  const nx=(G.turn-0.5)*bw;ctx.fillText('Turn '+G.turn,clamp(nx,26,cw-26),10);
+  if(S.hex>=0&&G.players[0].explored[S.hex]){
+    const e=G.elev[S.hex],y=ch-Math.min(e,mx)/mx*H2;ctx.strokeStyle=C.danger;ctx.setLineDash([5,4]);ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(cw,y);ctx.stroke();ctx.setLineDash([]);
+    const ft=G.ft[S.hex];ctx.fillStyle='#FF8A76';ctx.textAlign='left';
+    ctx.fillText(G.elev[S.hex]<G.SEA[G.turn]?'Selected tile is under water':(ft>TURNS?'Selected tile survives':'Selected tile floods turn '+ft),6,Math.max(24,y-4));
+  }
+}
+
+/* ---------- top, side ---------- */
+function phaseIdx(){return Math.min(3,Math.floor((G.turn-1)/25));}
+const PH=['Dry age','First loss','Archipelago','Last peaks'];
+function renderTop(){
+  const me=G.players[0],ic=me.inc,rise=G.SEA[Math.min(TURNS,G.turn+1)]-G.SEA[G.turn];
+  const st=(l,v,d,cls)=>'<div class="stat"><small>'+l+'</small><span>'+v+(d?' <em class="'+(cls||'')+'">'+d+'</em>':'')+'</span></div>';
+  const sgn=n=>(n>=0?'+':'')+f1(n);
+  $('top').innerHTML='<div class="brand"><svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><path d="M3 12c4-4 7-4 10 0s6 4 10 0 5-3 6-2M3 20c4-4 7-4 10 0s6 4 10 0 5-3 6-2" stroke="#E3B04B" stroke-width="2.4" fill="none" stroke-linecap="round"/></svg><b>EBB</b></div>'
+    +'<div class="stat" style="min-width:150px"><small>Turn '+G.turn+' of '+TURNS+'</small><div class="bar" style="margin-top:6px"><i style="width:'+G.turn+'%"></i></div></div>'
+    +'<span class="chip">'+PH[phaseIdx()]+'</span><div class="sp"></div>'
+    +st('Food',sgn(ic.f),'',ic.f>=0?'pos':'neg')+st('Timber',f0(me.res.t),sgn(ic.t),'pos')+st('Stone',f0(me.res.s),sgn(ic.s-ic.up),(ic.s-ic.up)>=0?'pos':'neg')+st('Salvage',f0(me.res.l),sgn(ic.l),'pos')+st('Research','+'+f0(ic.rp),'/turn','')
+    +'<div class="stat" style="min-width:120px"><small>Sea level</small><span class="tideC">+'+f1(G.SEA[G.turn])+' m <em>+'+f1(rise)+'/turn</em></span></div>'
+    +'<button class="btn" data-act="help">How to play</button>';
+  const ph=$('phases').children;for(let k=0;k<4;k++)ph[k].className=k===phaseIdx()?'on':'';
+  $('tidesub').textContent='Seed '+G.seed+' · the tide follows a fixed schedule';
+}
+function cityChip(c){const l=floodTurn(effElev(c))-G.turn;return l>TURNS?'<span class="tag ok">Safe</span>':'<span class="tag '+(l<=6?'bad':l<=20?'mid':'ok')+'">Floods in '+l+'</span>';}
+function stanceTag(p){if(atWar(0,p.id))return '<span class="tag bad">At war</span>';if(G.pact===p.id)return '<span class="tag ok">Pact</span>';return '<span class="tag '+(p.stance>=2?'ok':p.stance===1?'mid':'bad')+'">'+['Hostile','Wary','Friendly'][p.stance]+'</span>';}
+function renderSide(){
+  const me=G.players[0],cs=citiesOf(me);const idle=cs.filter(c=>!c.build).length;
+  const cur=me.cur?TECH[me.cur]:null;
+  let h='<div class="card"><div class="row"><b style="font-size:14px">Research</b><button class="btn" data-act="tech" style="padding:4px 10px">'+(cur?'Change':'Choose')+'</button></div>';
+  h+=cur?'<div style="margin-top:6px;font-size:13px"><b>'+cur.n+'</b> <span class="sub">'+cur.d+'</span></div><div class="bar" style="margin-top:6px"><i style="width:'+clamp(me.rp/cur.cost*100,0,100)+'%"></i></div><div class="sub" style="margin-top:4px">'+f0(me.rp)+' of '+cur.cost+' · +'+f0(me.inc.rp)+' a turn</div>':'<div class="sub warn" style="margin-top:6px">Nothing in progress. Research is banked until you choose.</div>';
+  h+='</div><div><h4>Your cities</h4>';
+  if(!cs.length)h+='<div class="sub">No cities. Move refugees or settlers to found one.</div>';
+  for(const c of cs)h+='<button class="lrow" data-act="selcity" data-a="'+c.id+'"><b style="flex:1">'+c.name+'</b><span class="sub">pop '+c.pop+(c.build?'':' · idle')+'</span>'+cityChip(c)+'</button>';
+  h+='</div><div><h4>Rivals</h4>';
+  for(const p of G.players)if(!p.human){
+    const known=citiesOf(p).filter(c=>me.explored[c.i]),m=met(p);
+    h+='<div class="lrow" style="align-items:flex-start;'+(p.alive?'':'opacity:.4')+'"><span class="dot" style="background:'+(m?p.col:'#2B4558')+'">'+(m?p.name[0]:'?')+'</span><span style="flex:1"><b>'+(m?p.name:'Unknown power')+'</b><br><span class="sub">'+(!p.alive?'Gone':!m?'Not found yet. Scout other islands.':known.slice(0,4).map(c=>c.name).join(', ')+(known.length>4?' +'+(known.length-4)+' more':'')+(known.length?'':'Met, no cities seen')+(p.arkStage&&known.length?' · Ark '+p.arkStage+'/5':''))+'</span></span>'+(p.alive&&m?stanceTag(p):'')+'</div>';}
+  h+='<button class="btn" data-act="diplo" style="margin-top:8px;width:100%">Diplomacy'+(G.peaceOffer.some(x=>x)?' (peace offered)':'')+'</button></div>';
+  h+='<div><h4>Events</h4><div id="log">'+G.log.slice(-7).reverse().map(l=>'<div class="'+l.c+'"><span style="opacity:.6">T'+l.t+'</span> '+l.m+'</div>').join('')+'</div></div>';
+  const rise=G.SEA[Math.min(TURNS,G.turn+1)]-G.SEA[G.turn];
+  const soon=G.cities.filter(c=>c.owner===0&&floodTurn(effElev(c))-G.turn<=2).length;
+  h+='<button id="endt" data-act="end"><b>'+(G.turn>=TURNS?'Finish the game':'End turn '+G.turn)+'</b><span>Tide +'+f1(rise)+' m'+(idle?' · '+idle+' idle':'')+(soon?' · '+soon+' flooding':'')+'</span></button>';
+  $('side').innerHTML=h;
+}
+function caption(){
+  if(!G)return;const i=S.hover>=0?S.hover:S.hex;const el=$('cap');if(i<0){el.style.display='none';return;}
+  const me=G.players[0];el.style.display='block';
+  const hint=(S.hover<0&&S.hex>=0&&!S.pop)?' · tap again or hold for details':'';
+  if(!me.explored[i]){el.textContent='Unsurveyed. Move a unit nearby to reveal it.'+hint;return;}
+  const land=G.elev[i]>=G.SEA[G.turn];
+  el.textContent=terrainName(i)+' · '+f1(G.elev[i]-G.SEA[G.turn])+' m '+(land?'above':'below')+' the tide'+(land?(G.ft[i]>TURNS?' · survives to the end':' · floods turn '+G.ft[i]):'')+(G.own[i]>=0&&land?' · '+(G.own[i]===0?'yours':G.players[G.own[i]].name):'')+hint;
+}
+
+/* ---------- popup ---------- */
+function tileLine(i){
+  const land=G.elev[i]>=G.SEA[G.turn];
+  if(!land)return '<p>Under water. '+(G.wasLand[i]?'Ruins here yield salvage with Diving bells.':'Only ships can cross.')+'</p>';
+  const left=G.ft[i]-G.turn;
+  return '<p>'+f1(G.elev[i]-G.SEA[G.turn])+' m above the tide. '+(G.ft[i]>TURNS?'Survives to turn '+TURNS+'.':'<span class="warn">Floods in '+left+' turn'+(left===1?'':'s')+' (turn '+G.ft[i]+').</span>')+'</p>';
+}
+const eta=(c,cost,prog)=>Math.max(1,Math.ceil(Math.max(0,cost-prog)/Math.max(0.1,c.prod)));
+function foundWhy(u){if(u.k==='R'&&u.pop<2)return 'Refugees need 2 or more people to found a city.';if(isWater(u.i))return 'This hex is under water.';if(G.cities.some(c=>dist(c.i,u.i)<3))return 'Too close to another city. Cities need 3 or more hexes between them.';return '';}
+function met(p){const me=G.players[0];return citiesOf(p).some(c=>me.explored[c.i])||G.units.some(x=>x.o===p.id&&me.vis[x.i]);}
+function renderPopup(){
+  const el=$('pop');if(!G||S.hex<0||!S.pop){el.style.display='none';return;}
+  const i=S.hex,me=G.players[0];let h='<button class="x" data-act="close" aria-label="Close">×</button>';
+  if(!me.explored[i]){h+='<h3>Unsurveyed</h3><p>Move a scout or any unit near here to reveal its elevation.</p>';el.innerHTML=h;el.style.display='block';placePopup();return;}
+  const city=G.cityAt[i]>=0?cityById(G.cityAt[i]):null;
+  h+='<h3>'+(city?city.name:terrainName(i))+'</h3>';
+  if(!city){const y=tileY(i,me);h+=tileLine(i);if(G.elev[i]>=G.SEA[G.turn])h+='<div class="sub">Yields food '+y.f+' · timber '+y.t+' · stone '+y.s+(G.own[i]>=0?' · '+(G.own[i]===0?'yours':G.players[G.own[i]].name):' · unclaimed')+'</div>';}
+  if(city&&city.owner===0){
+    const fT=floodTurn(effElev(city)),l=fT-G.turn;
+    h+='<div class="row sub" style="margin-top:4px"><span>Pop '+city.pop+' · food '+(city.sur>=0?'+':'')+city.sur+' · production '+f1(city.prod)+'</span></div>';
+    h+='<p>'+(l>TURNS?'<b style="color:var(--good)">Safe through turn '+TURNS+'.</b>':'<span class="warn">Drowns in '+l+' turn'+(l===1?'':'s')+' (turn '+fT+').</span>')+' '+(city.wall?'Sea wall level '+city.wall+' adds '+f1(city.wall*me.fx.wallPer)+' m.':'No sea wall.')+'</p>';
+    h+='<div class="sec"><h4>Production'+(city.build?'':' <span class="warn">(idle)</span>')+'</h4>';
+    if(city.build){const b=city.build,inf=buildInfo(city,b.k);h+='<div class="bar"><i style="width:'+clamp(b.p/Math.max(1,inf.cost)*100,0,100)+'%"></i></div><div class="sub" style="margin:4px 0">'+(b.k==='wall'?'Sea wall '+(city.wall+1):b.k==='ark'?'Ark stage '+(me.arkStage+1):UT[b.k].n)+': '+f0(b.p)+' of '+inf.cost+(inf.afford?' · about '+eta(city,inf.cost,b.p)+' turns left':' · short on '+Object.keys(inf.need).filter(r=>me.res[r]<inf.need[r]).map(r=>({t:'timber',s:'stone',l:'salvage'}[r])).join(', '))+'</div>';}
+    const items=[['W','Warrior'],['C','Scout'],['T','Settler'],['K','Skiff'],['S','Warship'],['wall','Sea wall'],['ark','Ark stage']];
+    for(const[k,n]of items){const inf=buildInfo(city,k);const need=Object.keys(inf.need).map(r=>inf.need[r]+' '+{t:'timber',s:'stone',l:'salvage'}[r]).join(', ');
+      h+='<button class="build'+(city.build&&city.build.k===k?' on':'')+'" data-act="build" data-a="'+city.id+'" data-b="'+k+'" '+(inf.ok?'':'disabled')+'><span>'+(k==='wall'?'Sea wall '+(city.wall+1):k==='ark'?'Ark stage '+(me.arkStage+1):n)+'<br><small>'+(inf.ok?inf.cost+' production'+(need?' + '+need:'')+' · about '+eta(city,inf.cost,(city.build&&city.build.k===k)?city.build.p:(city.build?city.build.p:(city.carry||0)))+' turns':inf.why)+'</small></span></button>';}
+    h+='</div><div class="sec"><button class="btn dng" data-act="evac" data-a="'+city.id+'" style="width:100%">'+(S.confirm===city.id?'Confirm: evacuate '+city.pop+' people':'Evacuate city')+'</button><p class="sub">Turns the people into refugees and abandons the city. They can found or join another city.</p></div>';
+  }else if(city){
+    const o=G.players[city.owner];h+='<p>'+o.name+' city · pop '+city.pop+' · wall '+city.wall+' · '+(atWar(0,o.id)?'<span class="warn">at war</span>':'at peace')+'</p>';
+  }
+  const us=G.units.filter(u=>u.i===i&&(u.o===0||me.vis[i]));
+  if(us.length){
+    h+='<div class="sec"><h4>Units</h4>';
+    for(const u of us){
+      const own=u.o===0,sel=u.id===S.unit;
+      h+='<div class="row" style="padding:4px 0"><span style="font-size:13px"><b>'+UT[u.k].n+(u.k==='R'?' ('+u.pop+')':'')+'</b> <span class="sub">'+(own?'':G.players[u.o].name+' · ')+'hp '+u.hp+'/'+hpMax(u)+(own?' · moves '+u.mp:'')+'</span></span>'+(own?'<button class="btn" data-act="selunit" data-a="'+u.id+'" style="padding:4px 10px">'+(sel?'Selected':'Select')+'</button>':'')+'</div>';
+      if(own&&sel){
+        h+='<div class="dbtns">';
+        if(foundOk(u))h+='<button class="btn pri" data-act="found" data-a="'+u.id+'">Found city here</button>';
+        const cc=G.cityAt[u.i]>=0?cityById(G.cityAt[u.i]):null;
+        if(u.k==='R'&&cc&&(cc.owner===0||G.treaty[cc.owner]))h+='<button class="btn pri" data-act="join" data-a="'+u.id+'">Join '+cc.name+'</button>';
+        if(!foundOk(u)&&(u.k==='T'||u.k==='R'))h+='<div class="sub" style="width:100%">'+foundWhy(u)+'</div>';
+        h+='<button class="btn" data-act="fort" data-a="'+u.id+'">Hold</button><button class="btn" data-act="disband" data-a="'+u.id+'">Disband</button></div>';
+        h+='<p class="sub">'+(u.k==='R'?'Tap a blue hex to move. Refugees can found a city with 2+ people.':u.k==='T'?'Tap a blue hex to move, then found a city on safe high ground.':'Blue hexes are moves, red are attacks.')+'</p>';
+      }
+    }
+    h+='</div>';
+  }
+  el.innerHTML=h;el.style.display='block';placePopup();
+}
+function placePopup(){
+  const el=$('pop');if(!G||S.hex<0||el.style.display==='none')return;
+  if(window.matchMedia('(max-width:860px)').matches){return;}
+  const c=ctr(S.hex),pw=el.offsetWidth||330,ph=el.offsetHeight||300;
+  let left=c.x+V.s*1.1;if(left+pw+8>V.w)left=c.x-V.s*1.1-pw;left=clamp(left,8,Math.max(8,V.w-pw-8));
+  el.style.left=left+'px';el.style.top=clamp(c.y-ph/2,8,Math.max(8,V.h-ph-8))+'px';
+}
+
+/* ---------- actions ---------- */
+function selectUnit(u){
+  S.unit=u.id;S.hex=u.i;S.confirm=0;
+  if(u.mp>0){const o=moveOptions(u);S.moves=o.set;S.targets=attackTargets(u,o.R).filter(t=>G.players[0].vis[t.i]);}else{S.moves=[];S.targets=[];}
+}
+function clearSel(){S.unit=-1;S.moves=[];S.targets=[];}
+function after(){
+  updateFog();checkEnd();
+  const u=S.unit>=0?unitById(S.unit):null;
+  if(u&&u.o===0)selectUnit(u);else clearSel();
+  save();renderAll();if(G.over)showOver();
+}
+function onTile(i,long){
+  if(i<0||!G||G.over)return;
+  const u=S.unit>=0?unitById(S.unit):null;
+  if(!long&&u&&u.o===0){
+    if(S.moves.includes(i)){moveUnit(u,i);after();return;}
+    const tg=S.targets.find(x=>x.i===i);
+    if(tg){if(u.i!==tg.from){const R=reach(u,u.mp);if(R.dist[tg.from]>0&&R.dist[tg.from]<=u.mp-1&&canEnd(u,tg.from)){u.mp-=R.dist[tg.from];u.i=tg.from;}else return;}attackHex(u,tg.i);after();return;}
+  }
+  if(i===S.hex||long){if(i!==S.hex){S.hex=i;clearSel();}S.pop=true;S.confirm=0;renderAll();return;}
+  S.hex=i;S.confirm=0;S.pop=false;clearSel();
+  const own=G.units.filter(x=>x.i===i&&x.o===0&&UT[x.k].land!==undefined);
+  if(own.length===1&&G.cityAt[i]<0)selectUnit(own[0]);
+  renderAll();
+}
+function act(a,x,y){
+  const me=G?G.players[0]:null;
+  switch(a){
+    case 'close':S.pop=false;renderAll();break;
+    case 'build':{const c=cityById(+x);if(c&&setBuild(c,y)){save();renderAll();}break;}
+    case 'evac':{const c=cityById(+x);if(!c)break;if(S.confirm!==c.id){S.confirm=c.id;renderPopup();break;}S.confirm=0;const u=evacuate(c);if(!u)toast('No room to evacuate. Clear the hex first.');else{S.hex=u.i;selectUnit(u);S.pop=false;}after();break;}
+    case 'selunit':{const u=unitById(+x);if(u){selectUnit(u);S.pop=false;renderAll();}break;}
+    case 'found':{const u=unitById(+x);if(u&&foundCity(u)){clearSel();after();}break;}
+    case 'join':{const u=unitById(+x);if(u&&joinCity(u)){clearSel();after();}break;}
+    case 'fort':{const u=unitById(+x);if(u){u.mp=0;u.fort=1;clearSel();after();}break;}
+    case 'disband':{const u=unitById(+x);if(u){G.units=G.units.filter(z=>z!==u);clearSel();after();}break;}
+    case 'selcity':{const c=cityById(+x);if(c){S.hex=c.i;S.confirm=0;S.pop=true;clearSel();renderAll();}break;}
+    case 'tech':showTech();break;
+    case 'pick':{const t=TECH[x];if(t&&techAvail(me,t)){me.cur=t.id;if(me.rp>=t.cost){me.rp-=t.cost;me.techs.push(t.id);calcFx(me);me.cur=null;glog('Researched '+t.n+'. '+t.d+'.','good');}hideModal();save();renderAll();}break;}
+    case 'diplo':S.dmsg='';showDiplo();break;
+    case 'dip':{S.dmsg=dip(x,+y);save();showDiplo();renderAll();break;}
+    case 'help':showHelp(false);break;
+    case 'end':endTurn();break;
+    case 'new':startNew(+($('seedin')?$('seedin').value:0)||Math.floor(Math.random()*9000+1000));break;
+    case 'same':startNew(G.seed);break;
+    case 'cont':{const g=loadSave();if(g){G=g;hideModal();S.hex=-1;clearSel();resize();renderAll();}break;}
+    case 'hide':hideModal();break;
+  }
+}
+function endTurn(){
+  if(!G||G.over)return;
+  const idle=citiesOf(G.players[0]).filter(c=>!c.build).length;
+  const before=G.log.length;
+  nextTurn();clearSel();S.confirm=0;
+  if(S.hex>=0){const u=G.units.find(x=>x.i===S.hex&&x.o===0);if(!G.cityAt[S.hex]&&u)selectUnit(u);}
+  save();renderAll();
+  const bad=G.log.slice(-8).filter(l=>l.t===G.turn&&l.c==='bad').pop();
+  if(bad)toast(bad.m);else if(idle)toast(idle+' city idle. Pick production.');
+  if(G.over)showOver();
+}
+function startNew(seed){
+  newGame(seed);S.hex=-1;clearSel();hideModal();
+  const c=G.cities.find(x=>x.owner===0);S.hex=c.i;S.pop=true;
+  try{history.replaceState(null,'','#seed='+seed);}catch(e){}
+  save();resize();renderAll();toast('Your goal: be on high ground when the sea stops.');
+}
+
+/* ---------- modals ---------- */
+function showModal(h){const m=$('modal');m.innerHTML='<div class="box">'+h+'</div>';m.style.display='flex';}
+function hideModal(){$('modal').style.display='none';$('modal').innerHTML='';}
+function showTech(){
+  const me=G.players[0];let h='<button class="x" data-act="hide" aria-label="Close">×</button><h2>Research</h2><p>One tech at a time. Cost shows research points; you earn about '+f0(me.inc.rp)+' a turn.</p><div class="tgrid">';
+  for(const b of ['Walls','Ships','Salvage','Ark']){
+    h+='<div class="tcol"><h4>'+b+'</h4>';
+    for(const t of TECHS.filter(x=>x.b===b)){
+      const done=has(me,t.id),av=techAvail(me,t),cur=me.cur===t.id;
+      h+='<button class="tech '+(done?'done':cur?'cur':av?'':'lock')+'" '+(av?'data-act="pick" data-a="'+t.id+'"':'disabled')+'><b>'+t.n+'</b><small>'+t.d+'</small><small>'+(done?' Researched':cur?' In progress':' '+t.cost+' points')+'</small></button>';
+    }
+    h+='</div>';
+  }
+  showModal(h+'</div>');
+}
+const BLURB={Hoarder:'Stockpiles, builds sea walls, rarely fights.',Zealot:'Races for the Ark and attacks anyone close to finishing one.',Merchant:'Trades freely and fights only when pushed.',Raider:'Hunts weak neighbours early and betrays pacts late.'};
+function showDiplo(){
+  const al=G.players.filter(p=>p.alive).length;
+  let h='<button class="x" data-act="hide" aria-label="Close">×</button><h2>Diplomacy</h2><p>Gifts cost 8 stone. Trade deals give both sides +2 timber and +1 salvage a turn. A refugee treaty lets refugees settle in each other\'s cities, at the cost of some unrest. If only two powers survive, you can seal a pact and win together at turn 100.</p><div class="dgrid">';
+  for(const p of G.players){if(p.human)continue;
+    const war=atWar(0,p.id);
+    if(p.alive&&!met(p)){h+='<div class="card"><div class="row"><b style="font-size:16px"><span class="dot" style="background:#2B4558;margin-right:6px">?</span>Unknown power</b></div><div class="sub" style="margin-top:6px">You have not found their land. Send scouts across the water, or research Barges.</div></div>';continue;}
+    h+='<div class="card"><div class="row"><b style="font-size:16px"><span class="dot" style="background:'+p.col+';margin-right:6px">'+p.name[0]+'</span>'+p.name+'</b>'+(p.alive?stanceTag(p):'<span class="tag mut">Gone</span>')+'</div><div class="sub" style="margin-top:6px">'+BLURB[p.pers]+'</div>';
+    if(p.alive){
+      h+='<div class="sub" style="margin-top:4px">'+citiesOf(p).filter(c=>G.players[0].explored[c.i]).length+' cities known · Ark '+p.arkStage+'/5'+(G.trade[p.id]?' · trade':'')+(G.treaty[p.id]?' · refugee treaty':'')+'</div><div class="dbtns">';
+      if(war)h+='<button class="btn pri" data-act="dip" data-a="peace" data-b="'+p.id+'">'+(G.peaceOffer[p.id]?'Accept peace':'Ask for peace')+'</button>';
+      else h+='<button class="btn" data-act="dip" data-a="gift" data-b="'+p.id+'">Gift 8 stone</button><button class="btn" data-act="dip" data-a="trade" data-b="'+p.id+'">Trade deal</button><button class="btn" data-act="dip" data-a="treaty" data-b="'+p.id+'">Refugee treaty</button>'+(al===2?'<button class="btn pri" data-act="dip" data-a="pact" data-b="'+p.id+'">Seal pact</button>':'')+'<button class="btn dng" data-act="dip" data-a="war" data-b="'+p.id+'">Declare war</button>';
+      h+='</div>';
+    }
+    h+='</div>';
+  }
+  showModal(h+'</div><div class="dmsg" role="status">'+S.dmsg+'</div>');
+}
+function showHelp(first){
+  const sv=loadSave();
+  showModal((first?'':'<button class="x" data-act="hide" aria-label="Close">×</button>')+'<h2>EBB</h2><p>The sea rises every turn along a schedule you can read in the tide chart. Land drowns from the bottom up. After 100 turns only a few peaks remain.</p>'
+  +'<ul><li><b>Tap a tile</b> to see its elevation and when it floods. Hatched hexes flood within 2 turns.</li><li><b>Cities</b> work the best tiles around them (select a city to see them marked with dots). Food grows population, production builds things. Low land is food-rich but drowns; peaks give stone and starve.</li><li><b>Found new cities</b> by building a settler in a city with 2+ pop (it costs 1 pop). Walk it to dry land at least 3 hexes from any city, tap it twice, and choose Found city here. Refugees of 2+ can do the same.</li><li>Sea walls buy turns, warriors defend, Ark stages win.</li><li><b>Evacuate</b> a doomed city before it drowns. The people become refugees. Walk them to a safe city to join it, or found a new city with 2 or more.</li><li><b>Select a unit</b> to see moves (blue) and attacks (red). Scouts reveal elevation across the fog.</li><li><b>Research</b> across Walls, Ships, Salvage and Ark. <b>Diplomacy</b> unlocks trade, treaties and a last-two pact.</li><li><b>Win</b> by launching the Ark with 60% of your peak population aboard, by holding most of the last land at turn 100, by a pact with the last rival, or by outliving everyone.</li></ul>'
+  +'<div class="row" style="justify-content:flex-start;gap:10px;flex-wrap:wrap"><label class="sub" for="seedin">Seed</label><input id="seedin" type="number" value="'+(G?G.seed:Math.floor(Math.random()*9000+1000))+'">'+(first&&sv?'<button class="btn" data-act="cont">Continue turn '+sv.turn+'</button>':'')+(first?'':'<button class="btn" data-act="hide">Back to game</button>')+'<button class="btn pri" data-act="new">'+(first?'Start new game':'New game with this seed')+'</button></div>');
+}
+function showOver(){
+  const o=G.over;const T={ark:'The Ark sails',dominion:'Dominion',pact:'The pact holds',survivor:'You outlasted the sea',defeat:'The tide wins'}[o.kind];
+  const sh=o.share;const rows=G.players.map(p=>'<div class="lrow"><span class="dot" style="background:'+p.col+'">'+(p.human?'Y':p.name[0])+'</span><b style="flex:1">'+p.name+'</b><span class="sub">'+(p.alive?'':'gone · ')+'land '+sh.tot[p.id]+' of '+sh.land+' · Ark '+p.arkStage+'/5</span></div>').join('');
+  showModal('<h2>'+T+'</h2><p>'+o.msg+' Turn '+o.turn+' of '+TURNS+'.</p>'+rows+'<div class="row" style="justify-content:flex-start;gap:10px;margin-top:14px"><button class="btn pri" data-act="new">New game</button><button class="btn" data-act="same">Replay seed '+G.seed+'</button><button class="btn" data-act="hide">View map</button></div><input id="seedin" type="hidden" value="">');
+}
+function renderAll(){if(!G)return;renderTop();renderSide();draw();drawTide();renderPopup();caption();}
+
+/* ---------- boot ---------- */
+(function boot(){
+  const mw=$('mapwrap'),cv=$('map');
+  let press=null;
+  const cancel=()=>{if(press){clearTimeout(press.t);press=null;}};
+  cv.addEventListener('pointerdown',e=>{const r=cv.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;cancel();press={i:hexAt(x,y),x,y,long:false};press.t=setTimeout(()=>{if(press){press.long=true;onTile(press.i,true);}},500);});
+  cv.addEventListener('pointerup',()=>{if(!press)return;clearTimeout(press.t);const p=press;press=null;if(!p.long)onTile(p.i);});
+  cv.addEventListener('pointercancel',cancel);
+  cv.addEventListener('pointermove',e=>{if(press){const r=cv.getBoundingClientRect();if(Math.abs(e.clientX-r.left-press.x)+Math.abs(e.clientY-r.top-press.y)>12)cancel();}if(e.pointerType&&e.pointerType!=='mouse')return;const r=cv.getBoundingClientRect();const i=hexAt(e.clientX-r.left,e.clientY-r.top);if(i!==S.hover){S.hover=i;if(G){draw();caption();}}});
+  cv.addEventListener('pointerleave',()=>{cancel();S.hover=-1;if(G){draw();caption();}});
+  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]');if(!b||b.disabled)return;act(b.dataset.act,b.dataset.a,b.dataset.b);});
+  document.addEventListener('keydown',e=>{if(!G||G.over||$('modal').style.display==='flex')return;if(e.key==='Escape'){if(S.pop)S.pop=false;else{S.hex=-1;clearSel();}renderAll();}else if(e.key==='Enter'&&!(e.target&&/input|button/i.test(e.target.tagName))){endTurn();}});
+  if(typeof ResizeObserver!=='undefined'){new ResizeObserver(()=>resize()).observe(mw);}else window.addEventListener('resize',resize);
+  window.addEventListener('resize',resize);
+  let seed=0;try{const m=/seed=(\d+)/.exec(location.hash);if(m)seed=+m[1];}catch(e){}
+  if(seed)G=null;
+  showHelp(true);
+  if(seed&&$('seedin'))$('seedin').value=seed;
+  const t=$('top');t.innerHTML='<div class="brand"><b>EBB</b></div>';
+  window.__ebb={get G(){return G},newGame:startNew,act,endTurn,onTile,S,hexAt,ctr,V};
+})();
+
+</script>
+</body>
+</html>
