@@ -1,5 +1,5 @@
 // Offline support. The build stamps VERSION with a hash of the shipped files so each deploy gets a fresh cache.
-const VERSION='ebb-4dacdb8da8';
+const VERSION='ebb-00b5f4dae7';
 const CORE=['./','index.html','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png','icon-180.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==VERSION).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});

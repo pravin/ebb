@@ -40,6 +40,8 @@ const POOL={Human:['Saltmere','Highwater','Marrow Quay','Cairnhold','Tidewatch',
  Merchant:['Marketside','Tollgate','Quayhaven','Silverdock','Barter','Counting House','Spice End','Ledgerwick'],
  Raider:['Gallow Bay','Redtide','Wreckhold','Drakemouth','Scourhaven','Reaver Rock','Blackwake','Cutwater']};
 const ARKCOST=[80,110,140,170,200];
+const CITY_CAPACITY=8;
+const NEW_CITY_CAPACITY=5;
 
 function rnd(){G.rs=(G.rs+0x6D2B79F5)|0;let t=Math.imul(G.rs^(G.rs>>>15),1|G.rs);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;}
 const ri=(a,b)=>a+Math.floor(rnd()*(b-a+1));
@@ -52,27 +54,132 @@ const citiesOf=p=>G.cities.filter(c=>c.owner===p.id);
 const unitsOf=p=>G.units.filter(u=>u.o===p.id);
 const atWar=(a,b)=>a!==b&&G.war[a*PN+b]===1;
 const isWater=i=>G.elev[i]<G.SEA[G.turn];
+const lastTurn=()=>G.scenario?.deadline??G.rescue?.deadline??TURNS;
 const effElev=c=>{const p=G.players[c.owner];return G.elev[c.i]+c.wall*p.fx.wallPer+p.fx.terr;};
-function floodTurn(e,from){for(let t=from||G.turn;t<=TURNS;t++)if(G.SEA[t]>e)return t;return TURNS+1;}
+function floodTurn(e,from=G.turn){const end=lastTurn();for(let t=from;t<=end;t++)if(G.SEA[t]>e)return t;return end+1;}
 const totalPop=p=>citiesOf(p).reduce((a,c)=>a+c.pop,0)+unitsOf(p).reduce((a,u)=>a+(u.k==='R'?u.pop:0),0);
+const arkPopulation=p=>Math.ceil(0.6*Math.max(p.peak,totalPop(p)));
 const hpMax=u=>(u.k==='R'||u.k==='T')?5:10;
 const maxMp=u=>UT[u.k].mp+(UT[u.k].land?0:G.players[u.o].fx.shipMove);
 const has=(p,id)=>p.techs.indexOf(id)>=0;
 const techAvail=(p,t)=>!has(p,t.id)&&(t.tier===1||has(p,t.id[0]+(t.tier-1)));
 function calcFx(p){const f={wallCap:1,wallPer:0.5,upk:1,terr:0,fish:0,dive:0,reclaim:0,dredge:0,barge:0,shipMove:0,shipStr:0,str:0,crane:0,rpc:0,ark:0,arkDisc:1,skiff:0,warship:0};for(const id of p.techs)TECH[id].fx(f);p.fx=f;}
 
+const newRecap=()=>({resettled:0,evacuated:0,drowned:0,captured:0,lostAtSea:0,events:[]});
+function recordEvent(kind,m,count=0){
+  G.recap??=newRecap();
+  if(kind==='evac')G.recap.evacuated++;
+  if(kind==='flood')G.recap.drowned++;
+  if(kind==='captured')G.recap.captured++;
+  if(kind==='resettled')G.recap.resettled+=count;
+  if(kind==='flood'||kind==='convoyLost')G.recap.lostAtSea+=count;
+  G.recap.events.push({kind,m,count,t:G.turn});
+}
+
 /* ---------- setup ---------- */
 function newGame(seed){
   seed=(seed|0)||1;
-  G={seed,rs:(Math.imul(seed,2654435761)>>>0)|0,turn:1,over:null,cities:[],units:[],log:[],nid:1,pact:-1,war:new Uint8Array(PN*PN),trade:new Uint8Array(PN*PN),treaty:new Uint8Array(PN*PN),warStart:new Int16Array(PN*PN),peaceOffer:[0,0,0,0]};
+  G={seed,rs:(Math.imul(seed,2654435761)>>>0)|0,turn:1,over:null,cities:[],units:[],log:[],recap:newRecap(),journeys:[],shelters:[],nid:1,pact:-1,war:new Uint8Array(PN*PN),trade:new Uint8Array(PN*PN),treaty:new Uint8Array(PN*PN),warStart:new Int16Array(PN*PN),peaceOffer:[0,0,0,0]};
   G.expo=1.3+rnd()*0.6;
   G.SEA=[0];for(let t=1;t<=TURNS+1;t++)G.SEA[t]=0.4+5.6*Math.pow(Math.min(t,TURNS)/TURNS,G.expo);
   genMap();makePlayers();
   computeOwner();for(const p of G.players)calcFx(p);
   for(const c of G.cities)calcCity(c);
+  for(const p of G.players)p.inc=incomeFor(p,citiesOf(p));
   startTurn();updateFog();refreshFt();
+  G.opening=openingSurvey();
   glog('The tide is turning. Find high ground.','');
   return G;
+}
+function newRescue(seed){
+  newGame(seed);
+  delete G.opening;
+  const direction=(G.seed&1)?1:-1;
+  const along=(step,row=7)=>row*W+9+direction*step;
+  const origin=along(0),ridge=along(5);
+  G.rescue={deadline:10,origin,ridge,arrived:0,goal:4};
+  G.SEA=[0,0.4,0.65,0.9,1.2,1.5,1.85,2.15,2.4,2.65,2.9];
+  G.elev.fill(0.15);
+  for(let i=0;i<N;i++){
+    const low=2.25-dist(i,origin)*0.75;
+    const high=4.5-dist(i,ridge)*0.95;
+    G.elev[i]=Math.max(G.elev[i],low,high);
+  }
+  G.elev[origin]=1.7;
+  G.elev[along(1)]=1.75;
+  G.elev[along(2)]=1.65;
+  G.elev[along(3)]=2.25;
+  G.elev[along(2,6)]=3.1;
+  G.elev[along(3,6)]=3.45;
+  for(let i=0;i<N;i++)G.wasLand[i]=Number(G.elev[i]>=G.SEA[1]);
+  G.cities=[];G.units=[];G.log=[];G.nid=1;
+  G.players=G.players.map((p,i)=>mkPlayer(i,p.pers,i===0));
+  for(const p of G.players.slice(1))p.alive=false;
+  const human=G.players[0],city=addCity(human,origin);
+  city.pop=G.rescue.goal;human.peak=city.pop;
+  spawn(human,'C',along(1));
+  calcCity(city);human.inc=incomeFor(human,[city]);updateFog();refreshFt();
+  glog('Scout the ridge, then bring Saltmere’s people to high ground.');
+  return G;
+}
+function newLastRidge(seed,target=0){
+  newGame(seed);
+  delete G.opening;
+  const deadline=25,rows=[3,7,11],flip=Boolean(G.seed&1),offset=ri(-1,1);
+  const hex=(q,r)=>r*W+(flip?W-1-q:q);
+  const origins=rows.map(r=>hex(5+offset,r)),ridge=rows.map(r=>hex(12+offset,r));
+  G.scenario={deadline,origins,ridge,total:12,target};
+  const slope=1.05+rnd()*.25;
+  G.SEA=Array.from({length:deadline+1},(_,t)=>.4+4.2*Math.pow(t/deadline,slope));
+  for(let i=0;i<N;i++){
+    const crest=Math.max(...ridge.map(j=>6-dist(i,j)*.7));
+    const shore=Math.max(...origins.map((j,n)=>2.1+n*.55-dist(i,j)*.57));
+    G.elev[i]=Math.max(.12,crest,shore);
+  }
+  for(const [n,r] of rows.entries()){
+    for(let q=6;q<12;q++){
+      const i=hex(q+offset,r);
+      G.elev[i]=Math.max(G.elev[i],2.65+n*.38+(q-6)*.28);
+    }
+    for(let dr=-1;dr<=1;dr++)G.elev[hex(13+offset,r+dr)]=2.9+n*.12+Math.abs(dr)*.15;
+  }
+  for(let i=0;i<N;i++)G.wasLand[i]=Number(G.elev[i]>=G.SEA[1]);
+  G.cities=[];G.units=[];G.log=[];G.nid=1;
+  G.players=G.players.map((p,i)=>mkPlayer(i,p.pers,i===0));
+  for(const p of G.players.slice(1))p.alive=false;
+  const human=G.players[0];
+  origins.forEach((i,n)=>{
+    const c=addCity(human,i);c.pop=4;c.residents=4;
+    spawn(human,'C',hex(6+offset,rows[n]));
+  });
+  for(const c of G.cities)calcCity(c);
+  human.peak=12;human.inc=incomeFor(human,G.cities);
+  for(const i of ridge)human.explored[i]=1;
+  startTurn();updateFog();refreshFt();
+  glog('Bring the twelve original residents to settlements above the final tide.');
+  return G;
+}
+
+function openingSurvey(){
+  const p=G.players[0],home=citiesOf(p)[0];
+  const R=reach({id:-1,o:0,k:'T',i:home.i},7);
+  const sites=[];
+  for(let i=0;i<N;i++){
+    if(R.dist[i]<3||isWater(i)||G.cities.some(c=>dist(c.i,i)<3))continue;
+    const y=tileY(i,p),near=NB[i].map(j=>tileY(j,p));
+    sites.push({i,food:y.f+near.reduce((a,v)=>a+v.f,0),stone:y.s+near.reduce((a,v)=>a+v.s,0),flood:G.ft[i],distance:R.dist[i]});
+  }
+  const ridge=sites.slice().sort((a,b)=>b.flood-a.flood||b.stone-a.stone||a.distance-b.distance)[0];
+  if(!ridge)return null;
+  const basin=sites.filter(s=>s.i!==ridge.i&&s.flood<ridge.flood&&s.flood>=22)
+    .sort((a,b)=>b.food-a.food||a.distance-b.distance||b.flood-a.flood)[0];
+  if(!basin)return null;
+  for(const site of [basin,ridge])p.explored[site.i]=1;
+  return {basin,ridge,choice:'',settled:false};
+}
+
+function ridgeScore(){
+  return citiesOf(G.players[0]).filter(c=>effElev(c)>=G.SEA[lastTurn()]).reduce((sum,c)=>sum+(c.residents||0),0);
 }
 function genMap(){
   const pk=[];
@@ -164,7 +271,7 @@ function buildInfo(c,k){
 function setBuild(c,k){const i=buildInfo(c,k);if(!i.ok)return false;const keep=c.build?c.build.p:(c.carry||0);c.carry=0;c.build={k,p:keep};return true;}
 function placeFor(c,k){
   const land=UT[k].land,cap=i=>G.units.filter(u=>u.i===i).length;
-  if(land&&cap(c.i)<2)return c.i;
+  if(land&&(k!=='R'||!isWater(c.i))&&cap(c.i)<2)return c.i;
   for(const j of NB[c.i]){if(!!land===!isWater(j)&&cap(j)===0&&G.cityAt[j]<0)return j;}
   return -1;
 }
@@ -173,41 +280,50 @@ function completeBuild(c){
   if(!info.ok){if(b.k==='wall'||b.k==='ark')c.build=null;return;}
   if(b.p<info.cost||!info.afford)return;
   if(b.k==='wall'){c.wall++;if(p.human)glog(c.name+' raised sea wall level '+c.wall+'.','good');}
-  else if(b.k==='ark'){p.arkStage++;p.arkCity=c.id;glog((p.human?'Your':p.name+"'s")+' Ark reached stage '+p.arkStage+' of 5.',p.human?'good':'');}
+  else if(b.k==='ark'){p.arkStage++;p.arkCity=c.id;const m=(p.human?'Your':p.name+"'s")+' Ark reached stage '+p.arkStage+' of 5.';glog(m,p.human?'good':'');if(p.human)recordEvent('ark',m,p.arkStage);}
   else{const at=placeFor(c,b.k);if(at<0)return;if(b.k==='T'){if(c.pop<2)return;c.pop--;}spawn(p,b.k,at);if(p.human)glog(c.name+' built a '+UT[b.k].n.toLowerCase()+'.','');}
   for(const r in info.need)p.res[r]-=info.need[r];
   const left=b.p-info.cost;
   if(b.k==='wall'||b.k==='ark'||p.human){c.build=null;c.carry=Math.max(0,Math.min(left,info.cost));}else b.p=left;
 }
-function economy(p){
-  const cs=citiesOf(p);let rp=0,f=0;const inc={f:0,t:0,s:0,l:0,rp:0,up:0};
+function incomeFor(p,cs){
+  const inc={f:0,t:0,s:0,l:0,rp:0,up:0};
   for(const c of cs){
-    calcCity(c);
-    c.fb+=c.sur;if(c.fb>=8+4*c.pop){if(c.pop<8)c.pop++;c.fb=0;}else if(c.fb<-6){if(c.pop>1)c.pop--;c.fb=0;}
-    if(c.build){c.build.p+=c.prod;completeBuild(c);}
-    rp+=Math.floor(c.pop*0.5)+1+p.fx.rpc;f+=c.sur;
+    inc.rp+=Math.floor(c.pop*0.5)+1+p.fx.rpc;inc.f+=c.sur;
     inc.t+=c.y.t*0.5;inc.s+=c.y.s*0.5;inc.l+=c.y.l;
+    inc.up+=c.wall*c.wall*0.6*p.fx.upk;
   }
   let partners=0;for(const q of G.players)if(q!==p&&q.alive&&G.trade[p.id*PN+q.id]&&!atWar(p.id,q.id))partners++;
-  inc.t+=2*partners;inc.l+=partners;
-  let up=0;for(const c of cs)up+=c.wall*c.wall*0.6*p.fx.upk;
-  p.res.t+=inc.t;p.res.s+=inc.s-up;p.res.l+=inc.l;
+  inc.t+=2*partners;inc.l+=partners;inc.rp+=inc.l;
+  return inc;
+}
+function economy(p){
+  const cs=citiesOf(p);
+  for(const c of cs){
+    calcCity(c);
+    c.fb+=c.sur;if(c.fb>=8+4*c.pop){if(c.pop<CITY_CAPACITY-reservedBeds(c))c.pop++;c.fb=0;}else if(c.fb<-6){if(c.pop>1)c.pop--;c.fb=0;}
+    if(c.residents>c.pop)c.residents=c.pop;
+    if(c.build){c.build.p+=c.prod;completeBuild(c);}
+  }
+  const inc=incomeFor(p,cs);
+  p.res.t+=inc.t;p.res.s+=inc.s-inc.up;p.res.l+=inc.l;
   if(p.res.s<0){let w=null;for(const c of cs)if(c.wall>0&&(!w||c.wall>w.wall))w=c;if(w){w.wall--;if(p.human)glog('Unpaid upkeep: '+w.name+"'s sea wall fell to level "+w.wall+'.','bad');}p.res.s=0;}
-  rp+=inc.l;inc.rp=rp;inc.f=f;inc.up=up;p.inc=inc;
-  p.rp+=rp;
+  p.inc=inc;p.rp+=inc.rp;
   if(p.cur){const t=TECH[p.cur];if(p.rp>=t.cost){p.rp-=t.cost;p.techs.push(t.id);calcFx(p);p.cur=null;if(p.human)glog('Researched '+t.n+'. '+t.d+'.','good');}}
   p.mood+=clamp(-p.mood,-0.25,0.25);
   p.peak=Math.max(p.peak,totalPop(p));
 }
 
 /* ---------- movement and combat ---------- */
-function canEnd(u,j){
-  const land=UT[u.k].land;if(!!land===isWater(j))return false;
-  const others=G.units.filter(x=>x.i===j&&x!==u);
-  if(others.some(x=>x.o!==u.o))return false;
+function canEnd(u,j,turn=G.turn,draft=null){
+  const land=UT[u.k].land;if(!!land===(G.elev[j]<G.SEA[turn]))return false;
+  const others=G.units.filter(x=>x.i===j&&x.id!==u.id);
+  const city=G.cityAt[j]>=0?cityById(G.cityAt[j]):null;
+  const host=city&&joinRoom(u,city,turn,draft)>0?city.owner:u.o;
+  if(others.some(x=>x.o!==u.o&&x.o!==host))return false;
   const cap=G.cityAt[j]>=0?2:1;return others.length<cap;
 }
-function reach(u,limit){
+function reach(u,limit,{turn=G.turn,known=null,abandoned=-1,draft=null}={}){
   limit=limit===undefined?99:limit;
   const p=G.players[u.o],land=UT[u.k].land;
   const dist_=new Int16Array(N).fill(-1),prev=new Int16Array(N).fill(-1),done=new Uint8Array(N);
@@ -216,15 +332,17 @@ function reach(u,limit){
   while(open.length){
     let bi=0;for(let k=1;k<open.length;k++)if(dist_[open[k]]<dist_[open[bi]])bi=k;
     const a=open.splice(bi,1)[0];if(done[a])continue;done[a]=1;
+    const city=a===u.i||a===abandoned||G.cityAt[a]<0?null:cityById(G.cityAt[a]);
+    if(city&&city.owner!==u.o)continue; // Visiting refugees can end here.
     for(const j of NB[a]){
-      if(done[j])continue;
-      const w=isWater(j);let cost=1;
+      if(done[j]||(known&&!known[j]))continue;
+      const w=G.elev[j]<G.SEA[turn];let cost=1;
       if(land){if(w){if(!p.fx.barge)continue;cost=2;}}else if(!w)continue;
       const nd=dist_[a]+cost;if(nd>limit)continue;
-      let blocked=false;
-      for(const x of occ[j]||[])if(x.o!==u.o)blocked=true;
-      if(G.cityAt[j]>=0&&cityById(G.cityAt[j]).owner!==u.o)blocked=true;
-      if(blocked)continue;
+      const dest=j===abandoned||G.cityAt[j]<0?null:cityById(G.cityAt[j]);
+      const visiting=dest&&dest.owner!==u.o&&joinRoom(u,dest,turn,draft)>0;
+      if(dest&&dest.owner!==u.o&&!visiting)continue;
+      if(occ[j]?.some(x=>x.o!==u.o&&!(visiting&&x.o===dest.owner)))continue;
       if(dist_[j]<0||nd<dist_[j]){dist_[j]=nd;prev[j]=a;open.push(j);}
     }
   }
@@ -282,6 +400,7 @@ function noteLoss(dead,by){
 function captureCity(a,c){
   const old=G.players[c.owner],nw=G.players[a.o];
   glog(nw.name==='You'?'You captured '+c.name+'.':nw.name+' captured '+c.name+'.',(nw.human?'good':(old.human?'bad':'')));
+  if(old.human)recordEvent('captured',nw.name+' captured '+c.name+'.');
   c.owner=a.o;c.pop=Math.max(1,c.pop-1);c.wall=0;c.hp=6;c.build=null;c.fb=0;
   if(old.arkCity===c.id){old.arkCity=-1;old.arkStage=0;}
   a.i=c.i;computeOwner();checkEnd();
@@ -291,35 +410,84 @@ function foundOk(u){
   if(isWater(u.i))return false;
   return !G.cities.some(c=>dist(c.i,u.i)<3);
 }
-function foundCity(u){
+function foundCity(u,carryName=false){
   if(!foundOk(u))return false;const p=G.players[u.o];
-  const c=addCity(p,u.i);if(u.k==='R')c.pop=Math.min(5,u.pop);
-  G.units=G.units.filter(x=>x!==u);calcCity(c);
+  const c=addCity(p,u.i);
+  if(u.k==='R'){
+    if(carryName&&u.originName){
+      const name='New '+u.originName.replace(/^New /,'');
+      c.name=G.cities.some(other=>other!==c&&other.name===name)?name+' '+c.id:name;
+    }
+    c.pop=Math.min(NEW_CITY_CAPACITY,u.pop);
+    resettle(u,c,c.pop,' founded ');
+  }else G.units=G.units.filter(x=>x!==u);
+  calcCity(c);
+  if(p.human&&G.opening&&!G.opening.settled){
+    G.opening.settled=true;
+    if(G.opening.choice&&G.opening[G.opening.choice].i===c.i)recordEvent('opening',c.name+' was founded on your surveyed '+G.opening.choice+'.');
+  }
   glog((p.human?'You':p.name)+' founded '+c.name+'.',p.human?'good':'');return true;
+}
+function joinRoom(u,c,turn=G.turn,draft=null){
+  if(!c||u.k!=='R')return 0;
+  const deal=activeShelters(c,turn).find(s=>s.guest===u.o)||(draft?.city===c.id&&draft.guest===u.o&&draft.expires>=turn?draft:null);
+  const remaining=deal?.remaining||0;
+  const free=Math.max(0,CITY_CAPACITY-c.pop-reservedBeds(c,turn)+ (deal&&deal===draft?0:remaining));
+  return c.owner===u.o||G.treaty[u.o*PN+c.owner]?free:Math.min(free,remaining);
+}
+function resettle(u,c,count,action){
+  const residents=Math.min(u.residents||0,count);
+  if(residents){c.residents=(c.residents||0)+residents;u.residents-=residents;}
+  u.pop-=count;
+  if(u.journey){
+    const journey=G.journeys.find(j=>j.id===u.journey);
+    if(journey){
+      const prior=journey.arrivals.find(a=>a.city===c.id);
+      if(prior)prior.count+=count;
+      else journey.arrivals.push({city:c.id,i:c.i,name:c.name,count,turn:G.turn});
+    }
+  }
+  if(!u.pop)G.units=G.units.filter(x=>x!==u);
+  if(u.o===0){
+    recordEvent('resettled',count+' refugees'+action+c.name+'.',count);
+    if(G.rescue&&c.i===G.rescue.ridge)G.rescue.arrived+=count;
+  }
 }
 function joinCity(u){
   const c=G.cityAt[u.i]>=0?cityById(G.cityAt[u.i]):null;if(!c||u.k!=='R')return false;
+  const count=Math.min(u.pop,joinRoom(u,c));if(!count)return false;
   const rp=G.players[u.o],cp=G.players[c.owner];
-  if(c.owner!==u.o&&!G.treaty[u.o*PN+c.owner])return false;
-  c.pop=Math.min(8,c.pop+u.pop);cp.mood=Math.max(-3,cp.mood-0.25*u.pop);
-  G.units=G.units.filter(x=>x!==u);
-  if(rp.human||cp.human)glog(u.pop+' refugees joined '+c.name+'.'+(cp.human?' Unrest rises.':''),cp.human?'':'');
+  const deal=activeShelters(c).find(s=>s.guest===u.o);
+  if(deal){
+    const used=Math.min(count,deal.remaining);
+    deal.remaining-=used;cp.res.s+=used*deal.rate;
+    if(!deal.remaining)deal.status='fulfilled';
+  }
+  c.pop+=count;cp.mood=Math.max(-3,cp.mood-0.25*count);
+  resettle(u,c,count,' joined ');calcCity(c);
+  if(rp.human||cp.human)glog(count+' refugees joined '+c.name+'.'+(u.pop?' '+u.pop+' still travelling.':'')+(cp.human?' Unrest rises.':''));
   return true;
 }
 function evacuate(c){
   const p=G.players[c.owner];
-  let at=placeFor(c,'R');if(at<0)at=-1;
+  const at=placeFor(c,'R');
   if(at<0)return null;
   const u=spawn(p,'R',at,c.pop);u.mp=UT.R.mp;
+  u.residents=c.residents||0;
+  if(p.human){
+    u.journey=c.id;u.originName=c.name;
+    G.journeys.push({id:c.id,i:c.i,name:c.name,turn:G.turn,arrivals:[]});
+  }
   G.cities=G.cities.filter(x=>x!==c);
   if(p.arkCity===c.id){p.arkCity=-1;p.arkStage=0;}
   computeOwner();
+  if(p.human)recordEvent('evac',c.name+' was evacuated with '+u.pop+' people.',u.pop);
   glog((p.human?'You':p.name)+' evacuated '+c.name+' ('+u.pop+' people).',p.human?'':'');
   return u;
 }
 function moveUnit(u,j){
   const R=reach(u,u.mp);if(!(R.dist[j]>0&&R.dist[j]<=u.mp&&canEnd(u,j)))return false;
-  u.mp-=R.dist[j];u.i=j;u.fort=0;return true;
+  u.mp-=R.dist[j];u.i=j;u.fort=0;delete u.order;return true;
 }
 function stepToward(u,target,R){
   R=R||reach(u,99);if(R.dist[target]<0)return false;
@@ -327,6 +495,83 @@ function stepToward(u,target,R){
   path.reverse();let best=-1;
   for(const j of path){if(R.dist[j]<=u.mp){if(canEnd(u,j))best=j;}else break;}
   if(best<0)return false;u.mp-=R.dist[best];u.i=best;return true;
+}
+
+// Simulate movement on each turn's shoreline using explored terrain and current occupancy.
+function evacuationRoutes(unit,city,draft=null){
+  const origin=city?placeFor(city,'R'):unit.i;
+  if(origin<0)return [];
+  const u=unit||{id:-1,k:'R',o:city.owner,i:origin,mp:UT.R.mp,pop:city.pop};
+  const known=u.o===0?G.players[u.o].explored:null;
+  const end=lastTurn(), arrivals=new Map([[origin,{turn:G.turn,path:[origin],legs:[]}]]);
+  let frontier=[origin];
+  for(let turn=G.turn;turn<=end&&frontier.length;turn++){
+    const next=[];
+    for(const from of frontier){
+      if(turn>G.turn&&G.elev[from]<G.SEA[turn])continue;
+      const moves=turn===G.turn?u.mp:maxMp(u);
+      const R=reach({...u,i:from},moves,{turn,known,abandoned:city?.i,draft});
+      for(let i=0;i<N;i++){
+        if(R.dist[i]<1||arrivals.has(i)||!canEnd(u,i,turn,draft))continue;
+        const path=[];
+        for(let j=i;j!==from;j=R.prev[j])path.push(j);
+        path.reverse();
+        const prior=arrivals.get(from);
+        arrivals.set(i,{turn,path:prior.path.concat(path),legs:prior.legs.concat({turn,from,path})});
+        const dest=cityById(G.cityAt[i]);
+        if(!dest||dest.owner===u.o)next.push(i);
+      }
+    }
+    if(turn===G.turn&&u.mp<maxMp(u))next.push(origin);
+    frontier=next;
+  }
+  const routes=[];
+  const ridgeSite=i=>i===G.rescue?.ridge?'Highwater Ridge':G.scenario?.ridge.includes(i)?'Ridge site '+(G.scenario.ridge.indexOf(i)+1):'';
+  for(const [i,arrival] of arrivals){
+    const dest=cityById(G.cityAt[i]);
+    if(dest&&dest!==city){
+      const room=joinRoom(u,dest,arrival.turn,draft);
+      if(room&&floodTurn(effElev(dest))>arrival.turn)routes.push({...arrival,i,name:dest.name,room,flood:floodTurn(effElev(dest))});
+    }else if(u.pop>=2&&G.cities.every(c=>c===city||dist(c.i,i)>=3)){
+      const flood=floodTurn(G.elev[i]);
+      if(flood>end||flood>arrival.turn+6)routes.push({...arrival,i,name:ridgeSite(i)||(flood>end?'Found a city on high ground':'Found a temporary settlement'),room:NEW_CITY_CAPACITY,flood});
+    }
+  }
+  return routes.sort((a,b)=>Number(b.room>=u.pop)-Number(a.room>=u.pop)||Number(Boolean(ridgeSite(b.i)))-Number(Boolean(ridgeSite(a.i)))||b.flood-a.flood||a.turn-b.turn||b.room-a.room);
+}
+
+function orderConvoy(u,route){
+  if(!route.legs.length)return false;
+  u.order={target:route.i, name:route.name, city:G.cityAt[route.i],legs:route.legs};
+  followConvoy(u);
+  return true;
+}
+function convoyLegCost(u,leg,turn,mp){
+  if(leg.turn!==turn||leg.from!==u.i||G.elev[u.i]<G.SEA[turn])return -1;
+  const target=leg.path.at(-1),known=new Uint8Array(N);
+  for(const i of leg.path)known[i]=1;
+  const R=reach(u,mp,{known,turn});
+  let i=target;
+  for(const step of leg.path.slice().reverse()){
+    if(i!==step)return -1;
+    i=R.prev[i];
+  }
+  return i===u.i&&canEnd(u,target,turn)?R.dist[target]:-1;
+}
+function followConvoy(u){
+  const order=u.order,leg=order?.legs[0];
+  if(!leg)return;
+  const dest=cityById(order.city);
+  const lostShelter=order.city>=0&&(!dest||!joinRoom(u,dest));
+  if(!lostShelter&&leg.turn>G.turn)return;
+  const stop=()=>{delete u.order;if(u.o===0)glog('Convoy stopped. Review the route to '+order.name+'.','bad');};
+  const cost=lostShelter?-1:convoyLegCost(u,leg,G.turn,u.mp);
+  if(cost<1)return stop();
+  u.mp-=cost;u.i=leg.path.at(-1);u.fort=0;order.legs.shift();
+  if(order.legs.length)return;
+  delete u.order;
+  if(u.o===0)glog('Convoy arrived at '+order.name+'. Choose where to settle.','good');
+  else if(dest)joinCity(u);
 }
 
 /* ---------- turn flow ---------- */
@@ -340,6 +585,7 @@ function applyTide(){
     if(effElev(c)<sea){
       const p=G.players[c.owner];
       glog(c.name+' drowned'+(p.human?'. '+c.pop+' people were lost.':'.'),p.human?'bad':'');
+      if(p.human)recordEvent('flood',c.name+' flooded with '+c.pop+' people still there.',c.pop);
       if(p.human)p.mood=Math.max(-3,p.mood-2);
       if(p.arkCity===c.id){p.arkCity=-1;p.arkStage=0;}
       G.cities=G.cities.filter(x=>x!==c);
@@ -350,7 +596,13 @@ function applyTide(){
     if(UT[u.k].land&&isWater(u.i)){
       const s=NB[u.i].find(j=>!isWater(j)&&G.units.filter(x=>x.i===j).length===0&&(G.cityAt[j]<0||cityById(G.cityAt[j]).owner===u.o));
       if(s!==undefined)u.i=s;
-      else{G.units=G.units.filter(x=>x!==u);const p=G.players[u.o];if(p.human)glog('A '+UT[u.k].n.toLowerCase()+' drowned.','bad');}
+      else{
+        G.units=G.units.filter(x=>x!==u);
+        if(u.o===0){
+          if(u.k==='R')recordEvent('convoyLost',u.pop+' refugees were lost at sea.',u.pop);
+          glog(u.k==='R'?u.pop+' refugees were lost at sea.':'A '+UT[u.k].n.toLowerCase()+' drowned.','bad');
+        }
+      }
     }
   }
 }
@@ -364,28 +616,41 @@ function nextTurn(){
   if(G.over)return;
   for(const p of G.players)if(p.alive&&!p.human)aiTurn(p);
   for(const p of G.players)if(p.alive)economy(p);
-  if(G.turn>=TURNS){endGame();return;}
+  if(G.turn>=lastTurn()){
+    if(G.scenario){const score=ridgeScore();endAs('ridge',score+' of '+G.scenario.total+' original residents reached lasting shelter.');G.over.score=score;}
+    else if(G.rescue)endAs('defeat','The rescue deadline passed before everyone reached Highwater Ridge.');
+    else endGame();
+    return;
+  }
   G.turn++;
-  applyTide();checkEnd();
-  if(G.over){refreshFt();return;}
-  startTurn();updateFog();refreshFt();
-  G.hist=G.hist||[];
+  applyTide();refreshFt();refreshShelters();startTurn();
+  for(const u of G.units.slice())if(u.order)followConvoy(u);
+  updateFog();checkEnd();
+  if(!G.over)proposeShelter();
 }
 function landShare(){
-  const sea=G.SEA[TURNS],tot=[0,0,0,0];let land=0;
+  const sea=G.SEA[lastTurn()],tot=[0,0,0,0];let land=0;
   for(let i=0;i<N;i++)if(G.elev[i]>=sea){land++;if(G.own[i]>=0)tot[G.own[i]]++;}
   return{land,tot};
 }
-function endAs(kind,msg){if(G.over)return;const s=landShare();G.over={kind,msg,turn:G.turn,share:s,win:kind==='ark'||kind==='dominion'||kind==='pact'||kind==='survivor'};glog(msg,G.over.win?'good':'bad');}
+function endAs(kind,msg){if(G.over)return;const s=landShare();G.over={kind,msg,turn:G.turn,share:s,win:kind==='ridge'?ridgeScore()===G.scenario.total:kind!=='defeat'};glog(msg,G.over.win?'good':'bad');}
 function checkEnd(){
   if(G.over)return;
+  if(G.scenario)return;
+  if(G.rescue){
+    const {arrived,goal}=G.rescue;
+    if(arrived>=goal)endAs('rescue',arrived+' people reached Highwater Ridge.');
+    else if(!citiesOf(G.players[0]).length&&!unitsOf(G.players[0]).some(u=>u.k==='R'))endAs('defeat','Saltmere’s people did not all reach Highwater Ridge.');
+    return;
+  }
   for(const p of G.players){
+    const wasAlive=p.alive;
     p.alive=G.cities.some(c=>c.owner===p.id)||G.units.some(u=>u.o===p.id&&(u.k==='T'||u.k==='R'));
-    if(!p.alive){G.units=G.units.filter(u=>u.o!==p.id);if(!p.human)glog(p.name+' is gone.','');}
+    if(!p.alive){G.units=G.units.filter(u=>u.o!==p.id);if(wasAlive&&!p.human)glog(p.name+' is gone.','');}
   }
   const h=G.players[0];
   if(!h.alive)return endAs('defeat','Your people are gone. The sea took everything.');
-  for(const p of G.players)if(p.alive&&p.arkStage>=5&&totalPop(p)>=0.6*p.peak){
+  for(const p of G.players)if(p.alive&&p.arkStage>=5&&totalPop(p)>=arkPopulation(p)){
     return p.human?endAs('ark','The Ark launched with '+totalPop(p)+' people aboard.'):endAs('defeat',p.name+' launched their Ark and left you behind.');
   }
   if(!G.players.some(p=>p.alive&&!p.human))endAs('dominion','No rival remains.');
@@ -401,10 +666,80 @@ function endGame(){
 }
 
 /* ---------- diplomacy ---------- */
+function activeShelters(c,turn=G.turn){
+  return G.shelters.filter(s=>s.city===c.id&&s.host===c.owner&&s.status==='accepted'&&s.expires>=turn&&!atWar(s.guest,s.host));
+}
+function reservedBeds(c,turn=G.turn){
+  return activeShelters(c,turn).reduce((sum,s)=>sum+s.remaining,0);
+}
+function refreshShelters(){
+  for(const s of G.shelters){
+    if(s.status!=='pending'&&s.status!=='accepted')continue;
+    const c=cityById(s.city);
+    const broken=!c||c.owner!==s.host||atWar(s.host,s.guest);
+    if(!broken&&G.turn<=s.expires&&(s.status!=='pending'||G.turn<=s.reply))continue;
+    if(s.status==='accepted'){
+      const payee=broken?s.guest:s.host;
+      G.players[payee].res.s+=s.remaining*s.rate;
+      glog(broken?'The shelter agreement for '+s.name+' ended. Unused payments were returned.':'The reserved beds in '+s.name+' expired.','bad');
+    }
+    s.status='closed';
+  }
+}
+function proposeShelter(){
+  if(G.rescue||G.scenario||G.shelters.some(s=>s.status==='pending'))return;
+  const human=G.players[0];
+  for(const rival of G.players.slice(1)){
+    if(!rival.alive||rival.stance<1||atWar(0,rival.id))continue;
+    const offered=G.shelters.find(s=>s.host===rival.id);
+    const incoming=Boolean(offered&&offered.remaining<offered.places&&G.turn>=offered.accepted+8);
+    if((offered&&!incoming)||G.shelters.some(s=>s.guest===rival.id))continue;
+    const host=incoming?human:rival,guest=incoming?rival:human;
+    if(G.treaty[guest.id*PN+host.id])continue;
+    const sources=citiesOf(guest).filter(c=>floodTurn(effElev(c))<=Math.min(lastTurn(),G.turn+15)&&c.pop>=2&&(guest.id===0||human.explored[c.i]));
+    const convoys=incoming?[]:unitsOf(human).filter(u=>u.k==='R'&&!u.order);
+    if(!sources.length&&!convoys.length)continue;
+    const destinations=citiesOf(host).filter(c=>human.explored[c.i]&&c.pop<CITY_CAPACITY&&!reservedBeds(c));
+    for(const c of destinations){
+      const expires=Math.min(lastTurn(),G.turn+15,floodTurn(effElev(c))-1);
+      const draft={city:c.id,name:c.name,host:host.id,guest:guest.id,remaining:Math.min(3,CITY_CAPACITY-c.pop),expires};
+      draft.rate=2;draft.reply=Math.min(expires,G.turn+3);
+      if(expires<G.turn+3)continue;
+      const candidates=convoys.map(u=>({u})).concat(sources.map(city=>({city})));
+      for(const {u,city} of candidates){
+        if(dist(u?.i??city.i,c.i)>18)continue;
+        const route=evacuationRoutes(u,city,draft).find(r=>r.i===c.i);
+        if(!route||route.turn+2>expires)continue;
+        const places=Math.min(draft.remaining,u?.pop??city.pop);
+        if(incoming&&guest.res.s<places*draft.rate)continue;
+        G.shelters.push({...draft,id:G.nid++,source:city?.id,places,remaining:places,status:'pending'});
+        glog(incoming?rival.name+' asks for shelter in '+c.name+'.':rival.name+' offers shelter in '+c.name+'.','good');
+        return;
+      }
+    }
+  }
+}
+function answerShelter(id,accept){
+  refreshShelters();
+  const s=G.shelters.find(o=>o.id===id&&o.status==='pending');
+  if(!s)return 'This offer has closed.';
+  if(!accept){s.status='declined';return 'Offer declined.';}
+  const host=cityById(s.city),guest=G.players[s.guest],cost=s.places*s.rate;
+  if(host.pop+reservedBeds(host)+s.places>CITY_CAPACITY)return 'The city no longer has enough space.';
+  if(guest.res.s<cost)return guest.human?'You need '+cost+' stone.':'The rival can no longer afford the payment.';
+  const source=cityById(s.source);
+  const route=s.guest!==0&&source?.owner===s.guest?evacuationRoutes(null,source,s).find(r=>r.i===host.i):null;
+  if(s.guest!==0&&(!route||route.turn>s.expires))return 'The rival’s convoy can no longer reach this city in time.';
+  guest.res.s-=cost;s.status='accepted';s.accepted=G.turn;
+  if(route){const convoy=evacuate(source);if(route.legs.length)orderConvoy(convoy,route);else joinCity(convoy);}
+  recordEvent('shelter',s.places+' beds reserved in '+host.name+' through turn '+s.expires+'.');
+  return s.places+' beds reserved in '+host.name+' through turn '+s.expires+'.';
+}
 function declareWar(a,b){
   if(atWar(a,b))return;
   G.war[a*PN+b]=G.war[b*PN+a]=1;G.warStart[a*PN+b]=G.warStart[b*PN+a]=G.turn;
   G.trade[a*PN+b]=G.trade[b*PN+a]=0;G.treaty[a*PN+b]=G.treaty[b*PN+a]=0;
+  refreshShelters();
   if(G.pact===a||G.pact===b)G.pact=-1;
   const pa=G.players[a],pb=G.players[b];
   if(a===0)pb.stance=0;else if(b===0)pa.stance=0;
@@ -422,7 +757,7 @@ function dip(act,q){
   if(act==='treaty'){if(atWar(0,q))return 'You are at war.';if(o.stance<2)return o.name+' needs to be friendly first.';G.treaty[q]=G.treaty[q*PN]=1;return 'Refugee treaty signed. Refugees can resettle in each other\'s cities.';}
   if(act==='war'){declareWar(0,q);return 'War declared.';}
   if(act==='peace'){if(!atWar(0,q))return 'Not at war.';if(G.peaceOffer[q]||(G.turn-G.warStart[q]>=5&&(o.pers==='Merchant'||rnd()<0.5))){makePeace(0,q);return 'Peace agreed.';}return o.name+' refuses for now.';}
-  if(act==='pact'){const al=G.players.filter(p=>p.alive);if(al.length!==2)return 'A pact needs exactly two survivors.';if(o.stance<2)return o.name+' needs to be friendly first.';if(atWar(0,q))return 'You are at war.';G.pact=q;return 'Pact sealed. Hold peace until turn 100 and you both win. Betrayal stays possible.';}
+  if(act==='pact'){const al=G.players.filter(p=>p.alive);if(al.length!==2)return 'A pact needs exactly two survivors.';if(o.stance<2)return o.name+' needs to be friendly first.';if(atWar(0,q))return 'You are at war.';if(G.pact!==q)recordEvent('pact','You sealed a pact with '+o.name+'.');G.pact=q;return 'Pact sealed. Hold peace until turn 100 and you both win. Betrayal stays possible.';}
   return '';
 }
 
@@ -492,11 +827,10 @@ function refugeDest(p,from,pop){
   const tmp={id:-1,o:p.id,k:'R',i:from,mp:2,hp:5,pop};
   const R=reach(tmp,99);let best=null,bs=1e9;
   for(const c of G.cities){
-    if(c.i===from||R.dist[c.i]<0&&!NB[c.i].some(j=>R.dist[j]>=0))continue;
-    const own=c.owner===p.id;if(!own&&!G.treaty[p.id*PN+c.owner])continue;
+    if(c.i===from||R.dist[c.i]<0||!canEnd(tmp,c.i)||!joinRoom(tmp,c))continue;
+    const own=c.owner===p.id;
     if(floodTurn(effElev(c))-G.turn<12)continue;
-    const d=R.dist[c.i]>=0?R.dist[c.i]:Math.min(...NB[c.i].filter(j=>R.dist[j]>=0).map(j=>R.dist[j]+1));
-    const s=d+(own?0:3);if(s<bs){bs=s;best={i:c.i,mode:'join'};}
+    const s=R.dist[c.i]+(own?0:3);if(s<bs){bs=s;best={i:c.i,mode:'join'};}
   }
   if(pop>=2&&p._spots)for(const s of p._spots){if(R.dist[s]<0)continue;const sc=R.dist[s]+2;if(sc<bs){bs=sc;best={i:s,mode:'found'};}}
   return best;
@@ -506,18 +840,18 @@ function aiEvac(c,p){
   const u=evacuate(c);if(u){u.goal=dest.i;u.mode=dest.mode;}return !!u;
 }
 function aiUnit(u,p){
-  if(u.mp<=0)return;
+  if(u.mp<=0||u.order)return;
   if(u.k==='R'){
-    if(u.goal<0||(u.mode==='join'&&G.cityAt[u.goal]<0)){const d=refugeDest(p,u.i,u.pop);if(d){u.goal=d.i;u.mode=d.mode;}else return;}
-    if(u.i===u.goal||NB[u.i].includes(u.goal)&&u.mode==='join'){
-      if(u.mode==='join'){
-        const c=G.cityAt[u.goal]>=0?cityById(G.cityAt[u.goal]):null;
-        if(c){if(u.i!==c.i){const R=reach(u,2);if(R.dist[c.i]<0&&c.owner!==u.o){/* adjacent entry into allied city */u.i=c.i;}else if(R.dist[c.i]>=0)u.i=c.i;else u.i=c.i;}joinCity(u);}
-      }else foundCity(u);
-      return;
+    if(u.goal<0||(u.mode==='join'&&!joinRoom(u,cityById(G.cityAt[u.goal])))){
+      const d=refugeDest(p,u.i,u.pop);
+      if(!d)return;
+      u.goal=d.i;u.mode=d.mode;
     }
-    stepToward(u,u.goal);
-    if(u.i===u.goal){if(u.mode==='join')joinCity(u);else foundCity(u);}
+    if(u.i!==u.goal)stepToward(u,u.goal);
+    if(u.i===u.goal){
+      if(u.mode==='join')joinCity(u);
+      else if(!foundCity(u))u.goal=-1;
+    }
     return;
   }
   if(u.k==='T'){
@@ -551,5 +885,9 @@ function aiUnit(u,p){
   }
 }
 function serialize(){return JSON.stringify(G,(k,v)=>ArrayBuffer.isView(v)?{__ta:v.constructor.name,d:Array.from(v)}:v);}
-function deserialize(s){const g=JSON.parse(s,(k,v)=>v&&v.__ta?new (typeof globalThis!=='undefined'?globalThis:window)[v.__ta](v.d):v);return g;}
+function deserialize(s){
+  const g=JSON.parse(s,(k,v)=>v&&v.__ta?new (typeof globalThis!=='undefined'?globalThis:window)[v.__ta](v.d):v);
+  if(g){g.recap={...newRecap(),...(g.recap??{trackedFrom:g.turn})};g.journeys??=[];g.shelters??=[];}
+  return g;
+}
 
